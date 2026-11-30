@@ -20,7 +20,7 @@ class ErrorLedgerManager {
     this.activeByStationCode = {};
 
     this.currentSubTab = "live"; // 'live' | 'ledger'
-    this.historyViewMode = "UNIFIED"; // 'UNIFIED' | 'MONITORING' | 'MAINTENANCE'
+    this.historyViewMode = "MONITORING"; // 모니터링 조치·오류대장 전용 (통합이력은 관측지점 상세 제원 화면에서만 조회)
     this.displayViewMode = "TIMELINE"; // 'TIMELINE' | 'STATION_SUMMARY'
     this.stationSummaryFilter = "all"; // 'all' | 'unresolved' | 'frequent' | basin
     this.stationSummarySort = "TOTAL_DESC"; // 'TOTAL_DESC' | 'UNRES_DESC' | 'LATEST_DESC' | 'NAME_ASC'
@@ -372,6 +372,8 @@ class ErrorLedgerManager {
     const stationMap = new Map();
 
     for (const r of (this.unifiedRows || [])) {
+      // 모니터링 조치·오류대장 전용 집계 (현장 유지관리 이력은 분리)
+      if (r.source !== "MONITORING") continue;
       const stId = r.station_id;
       const code = r.station_code || "";
       const name = r.station_name || "미지정";
@@ -485,7 +487,7 @@ class ErrorLedgerManager {
     if (countEl) countEl.textContent = filtered.length.toLocaleString();
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:3rem; color:#94a3b8;">조건에 해당하는 관측시설 집계 내역이 없습니다.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:3rem; color:#94a3b8;">조건에 해당하는 관측시설 모니터링 오류 집계 내역이 없습니다.</td></tr>`;
       return;
     }
 
@@ -503,7 +505,7 @@ class ErrorLedgerManager {
         <tr style="${rowBg}">
           <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
           <td>
-            <div style="font-weight:800; color:#1e3a8a; cursor:pointer;" onclick="window.monitorManager.openStationActionHistoryModal(${s.id || "null"}, '${safeName}', '${s.code}')" title="클릭 시 [${this.escapeHtml(s.name)}] 지점의 모니터링+유지관리 통합 타임라인 창을 엽니다">
+            <div style="font-weight:800; color:#1e3a8a; cursor:pointer;" onclick="${s.id ? `window.modalManager.openDetail(${s.id})` : `window.errorLedgerManager.focusStationInTimeline(null, '${safeName}')`}" title="클릭 시 [${this.escapeHtml(s.name)}] 관측지점 상세 제원(모니터링+유지관리 통합이력)을 엽니다">
               📍 ${this.escapeHtml(s.name)}
             </div>
             <code style="font-size:0.7rem; color:#64748b;">${this.escapeHtml(s.code || "-")}</code>
@@ -517,14 +519,10 @@ class ErrorLedgerManager {
             ${this.escapeHtml(s.manager || "미지정")}
           </td>
           <td style="text-align:center;">
-            <b style="font-size:0.95rem; color:#1e3a8a;">${s.totalCount}건</b>
+            <b style="font-size:0.95rem; color:#1e3a8a;">${s.monitoringCount}건</b>
           </td>
           <td style="text-align:center;">
-            <span style="font-weight:700; color:#1e40af;">${s.monitoringCount}건</span>
-            ${s.unresolvedCount > 0 ? `<span class="badge badge-red" style="font-size:0.68rem; margin-left:4px; font-weight:800;">🔥미종료 ${s.unresolvedCount}</span>` : ""}
-          </td>
-          <td style="text-align:center;">
-            <span style="font-weight:700; color:#047857;">${s.maintenanceCount}건</span>
+            ${s.unresolvedCount > 0 ? `<span class="badge badge-red" style="font-size:0.72rem; font-weight:800;">🔥 미종료 ${s.unresolvedCount}건</span>` : `<span class="badge badge-green" style="font-size:0.72rem;">✅ 이상없음</span>`}
           </td>
           <td style="text-align:center; font-weight:700; font-size:0.78rem; color:#334155;">
             ${this.escapeHtml(s.latestDate || "-")}
@@ -534,11 +532,13 @@ class ErrorLedgerManager {
           </td>
           <td style="text-align:center; white-space:nowrap;">
             <div style="display:flex; gap:4px; justify-content:center;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="window.monitorManager.openStationActionHistoryModal(${s.id || "null"}, '${safeName}', '${s.code}')" style="padding:2px 7px; font-size:0.72rem; font-weight:800;" title="모니터링 이상 + 현장 유지관리 통합 타임라인 팝업">
-                📜 타임라인
-              </button>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.errorLedgerManager.focusStationInTimeline(${s.id || "null"}, '${safeName}')" style="padding:2px 6px; font-size:0.72rem; color:#1d4ed8; border-color:#bfdbfe; background:#eff6ff; font-weight:700;" title="건별 조치 타임라인 대장에서 이 지점만 보기">
-                📋 대장보기
+              ${s.id ? `
+                <button type="button" class="btn btn-primary btn-sm" onclick="window.modalManager.openDetail(${s.id})" style="padding:2px 7px; font-size:0.72rem; font-weight:800;" title="관측지점 제원 및 모니터링+유지관리 통합이력 보기">
+                  🔍 제원·통합
+                </button>
+              ` : ""}
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.errorLedgerManager.focusStationInTimeline(${s.id || "null"}, '${safeName}')" style="padding:2px 6px; font-size:0.72rem; color:#1d4ed8; border-color:#bfdbfe; background:#eff6ff; font-weight:700;" title="모니터링 조치 목록에서 이 지점만 필터링">
+                📋 조치목록
               </button>
             </div>
           </td>
@@ -575,12 +575,13 @@ class ErrorLedgerManager {
       if (metaEl) metaEl.textContent = `${region}${team ? ` · ${team}` : ""} · ${method}`;
 
       const stRows = (this.unifiedRows || []).filter(r =>
-        (stationId && String(r.station_id) === String(stationId)) ||
-        (finalName && r.station_name === finalName)
+        r.source === "MONITORING" && (
+          (stationId && String(r.station_id) === String(stationId)) ||
+          (finalName && r.station_name === finalName)
+        )
       );
-      const monCount = stRows.filter(r => r.source === "MONITORING").length;
-      const maintCount = stRows.filter(r => r.source === "MAINTENANCE").length;
-      if (statsEl) statsEl.textContent = `총 ${stRows.length}건 (모니터링 ${monCount}건 / 현장 ${maintCount}건)`;
+      const unresCount = stRows.filter(r => r.is_unresolved).length;
+      if (statsEl) statsEl.textContent = `모니터링 조치 ${stRows.length}건${unresCount > 0 ? ` (미종료 ${unresCount}건)` : ""}`;
 
       chip.style.display = "flex";
     }
@@ -594,6 +595,20 @@ class ErrorLedgerManager {
     const chip = document.getElementById("err-active-station-chip");
     if (chip) chip.style.display = "none";
     this.renderLedgerTable();
+  }
+
+  openFocusedStationDetailModal() {
+    if (!this.focusedStationId && !this.focusedStationName) return;
+    const allStations = window.dataManager ? window.dataManager.getAll() : [];
+    const stObj = this.focusedStationId
+      ? allStations.find(s => Number(s.id) === Number(this.focusedStationId))
+      : allStations.find(s => s.name === this.focusedStationName);
+
+    if (stObj && window.modalManager) {
+      window.modalManager.openDetail(stObj.id);
+    } else {
+      this.openFocusedStationTimelineModal();
+    }
   }
 
   openFocusedStationTimelineModal() {
@@ -643,27 +658,8 @@ class ErrorLedgerManager {
   }
 
   setHistoryViewMode(mode) {
-    this.historyViewMode = mode || "UNIFIED";
-    const modes = [
-      { key: "UNIFIED", btnId: "err-mode-btn-unified", activeBg: "#1e3a8a" },
-      { key: "MONITORING", btnId: "err-mode-btn-monitoring", activeBg: "#b91c1c" },
-      { key: "MAINTENANCE", btnId: "err-mode-btn-maintenance", activeBg: "#047857" }
-    ];
-    modes.forEach(m => {
-      const btn = document.getElementById(m.btnId);
-      if (!btn) return;
-      if (m.key === this.historyViewMode) {
-        btn.style.background = m.activeBg;
-        btn.style.color = "#ffffff";
-        btn.style.border = "none";
-        btn.style.fontWeight = "800";
-      } else {
-        btn.style.background = "#ffffff";
-        btn.style.color = "#334155";
-        btn.style.border = "1px solid #cbd5e1";
-        btn.style.fontWeight = "700";
-      }
-    });
+    // 모니터링 조치·오류대장은 모니터링 이력 전용으로 고정 (유지관리 이력과 완전 분리)
+    this.historyViewMode = "MONITORING";
     this.renderLedgerTable();
   }
 
@@ -687,28 +683,26 @@ class ErrorLedgerManager {
     };
 
     const uCounts = this.unifiedCounts || { total: s.total || 0, monitoring: s.total || 0, maintenance: 0 };
-    setEl("err-mode-count-unified", uCounts.total || 0);
-    setEl("err-mode-count-monitoring", uCounts.monitoring || s.total || 0);
-    setEl("err-mode-count-maintenance", uCounts.maintenance || 0);
-
-    setEl("err-kpi-unified-total", `${uCounts.total || 0}건`);
-    setEl("err-kpi-unified-sub", `모니터링 ${uCounts.monitoring || 0}건 + 현장정비 ${uCounts.maintenance || 0}건`);
+    const monTotal = uCounts.monitoring || s.total || 0;
+    setEl("err-mode-count-monitoring", `${monTotal}건`);
 
     const mAdvm = s.byMethod?.["ADVM"] || 0;
     const mEwsv = s.byMethod?.["EWSV"] || 0;
     const mDual = s.byMethod?.["ADVM/EWSV"] || 0;
-    setEl("err-kpi-total", `${uCounts.monitoring || s.total || 0}건`);
-    setEl("err-kpi-total-sub", `EWSV ${mEwsv} · ADVM ${mAdvm} · 복합 ${mDual}`);
+    setEl("err-kpi-total", `${monTotal}건`);
+    setEl("err-kpi-total-sub", `모니터링 총계 (EWSV ${mEwsv} · ADVM ${mAdvm} · 복합 ${mDual})`);
 
-    setEl("err-kpi-maint-total", `${uCounts.maintenance || 0}건`);
-    setEl("err-kpi-maint-sub", `현장 출동 · 유속계/수위계/부품 교체`);
+    const doneCount = s.byStatus?.["종료"] || 0;
+    const refCount = s.byStatus?.["참고"] || 0;
+    setEl("err-kpi-done", `${doneCount}건`);
+    setEl("err-kpi-done-sub", `조치 종료·완료 (운영참고 ${refCount}건)`);
 
     setEl("err-kpi-unresolved", `${s.unresolvedTotal || 0}건`);
-    setEl("err-kpi-unresolved-sub", `긴급(높음) ${s.unresolvedHigh || 0}건 · 종료 ${s.byStatus?.["종료"] || 0}건`);
+    setEl("err-kpi-unresolved-sub", `현재 미종료 오류 (긴급 ${s.unresolvedHigh || 0}건)`);
 
     const rns = s.byActor?.["용역사(RNS)"] || { total: 0, active: 0 };
     setEl("err-kpi-actor-rns", `${rns.total}건`);
-    setEl("err-kpi-actor-rns-sub", `현재 진행중 ${rns.active}건 · 완료 ${rns.total - rns.active}건`);
+    setEl("err-kpi-actor-rns-sub", `용역사(RNS) 조치 (진행 ${rns.active} · 완료 ${rns.total - rns.active})`);
 
     setEl("err-pill-all", s.total || 0);
     setEl("err-pill-unresolved", s.unresolvedTotal || 0);
@@ -832,7 +826,7 @@ class ErrorLedgerManager {
     });
     const kwEl = document.getElementById("err-filter-keyword");
     if (kwEl) kwEl.value = "";
-    this.setHistoryViewMode("UNIFIED");
+    this.setHistoryViewMode("MONITORING");
     this.setQuickStatus("all");
   }
 
@@ -867,14 +861,8 @@ class ErrorLedgerManager {
   }
 
   getFilteredUnifiedRows() {
-    let rows = [...(this.unifiedRows || [])];
-
-    // 1. Mode Filter ('UNIFIED' | 'MONITORING' | 'MAINTENANCE')
-    if (this.historyViewMode === "MONITORING") {
-      rows = rows.filter(r => r.source === "MONITORING");
-    } else if (this.historyViewMode === "MAINTENANCE") {
-      rows = rows.filter(r => r.source === "MAINTENANCE");
-    }
+    // 모니터링 조치·오류대장 전용: 항상 모니터링 이력만 표시 (유지관리 이력과 완전 분리)
+    let rows = (this.unifiedRows || []).filter(r => r.source === "MONITORING");
 
     // 2. Enrich station assignment info for maintenance rows if missing
     rows = rows.map(r => {
@@ -1753,10 +1741,14 @@ class ErrorLedgerManager {
     }
   }
 
-  exportStationAssignmentsExcel() {
+  async exportStationAssignmentsExcel() {
     if (typeof XLSX === "undefined") {
       alert("엑셀 라이브러리를 불러오지 못했습니다.");
       return;
+    }
+
+    if (!this.stationAssignments || this.stationAssignments.length === 0) {
+      try { await this.loadMetadata(); } catch (_) {}
     }
 
     const fullList = this.getCombinedStationAssignmentsList();
@@ -1773,16 +1765,28 @@ class ErrorLedgerManager {
     ]);
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-    ws["!cols"] = [
-      { wch: 6 }, { wch: 12 }, { wch: 14 }, { wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 22 }
-    ];
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const ws = (window.excelManager && typeof window.excelManager.buildStyledSheet === "function")
+      ? window.excelManager.buildStyledSheet(
+          "👥 한국수자원조사기술원 자동유량관측시설 지점별 담당팀·담당자 관리 양식",
+          `총 ${fullList.length}개소 | 기준일: ${todayIso}`,
+          headers,
+          rows,
+          {
+            headerBg: "047857",
+            aligns: ["center", "center", "center", "left", "center", "center", "center", "center"],
+            colHeaderBgs: { 0: "475569", 2: "475569", 3: "1E3A8A", 7: "64748B" },
+            colTints: { 0: "F1F5F9", 2: "F1F5F9", 7: "F8FAFC" },
+            guideText: "📌 [양식 안내] 초록색 열(수계·측정방식·담당팀 숫자·지점담당자)을 수정한 뒤 [섹션 5: 지점별 담당자]에 업로드하시면 일괄 반영됩니다."
+          }
+        )
+      : XLSX.utils.aoa_to_sheet([headers, ...rows]);
     XLSX.utils.book_append_sheet(wb, ws, "시설목록");
 
-    const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const today = todayIso.replace(/-/g, "");
     XLSX.writeFile(wb, `HydroHub_지점별_담당자_관리양식_${today}.xlsx`);
     if (window.app) {
-      window.app.showToast("📥 지점별 담당자 엑셀 양식이 다운로드되었습니다. 수정 후 업로드하시면 일괄 반영됩니다.", "info");
+      window.app.showToast("📥 서식 적용 지점별 담당자 엑셀 양식이 다운로드되었습니다.", "success");
     }
   }
 
@@ -1930,47 +1934,56 @@ class ErrorLedgerManager {
     `).join("");
   }
 
+  getSelectedStationObject() {
+    if (!this.selectedStationId || this.selectedStationId === "all") return null;
+    const allSt = (window.dataManager && typeof window.dataManager.getAll === "function") ? window.dataManager.getAll() : [];
+    return allSt.find(s => String(s.id) === String(this.selectedStationId) || String(s.code) === String(this.selectedStationId) || s.name === this.selectedStationId) || null;
+  }
+
   // =========================================================
   // MULTI-SHEET FORMATTED EXCEL EXPORT (.xlsx)
   // =========================================================
-  exportExcel() {
+  async exportExcel() {
+    if (typeof XLSX === "undefined") {
+      alert("엑셀 생성 라이브러리를 불러오지 못했습니다.");
+      return;
+    }
+
+    // Auto-fetch ledger data if invoked from Data Sync tab before visiting Error Ledger view
+    if ((!this.logs || this.logs.length === 0) && (!this.unifiedRows || this.unifiedRows.length === 0)) {
+      try {
+        await this.loadMetadata();
+        await this.loadLedger(true);
+      } catch (e) {
+        console.warn("Auto-load error ledger before export warning:", e);
+      }
+    }
+
     const unifiedFiltered = this.getFilteredUnifiedRows();
     if ((!this.logs || this.logs.length === 0) && unifiedFiltered.length === 0) {
       alert("내보낼 이력 데이터가 없습니다.");
       return;
     }
 
-    if (typeof XLSX === "undefined") {
-      alert("엑셀 생성 라이브러리를 불러오지 못했습니다.");
-      return;
-    }
-
     const wb = XLSX.utils.book_new();
     const stObj = this.getSelectedStationObject();
     const stationPrefix = stObj ? `${stObj.name}_` : "";
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    const makeSheet = (title, subtitle, headers, rows, opts) => {
+      if (window.excelManager && typeof window.excelManager.buildStyledSheet === "function") {
+        return window.excelManager.buildStyledSheet(title, subtitle, headers, rows, opts);
+      }
+      return XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    };
 
     // 1. Sheet 1: 모니터링 + 유지관리 통합 타임라인
     const unifiedHeaders = [
-      "No",
-      "이력구분",
-      "발생/작업일자",
-      "확인/종료/작업구분",
-      "진행상태",
-      "지속일수(일)",
-      "수계(권역)",
-      "관측소코드",
-      "관측소명",
-      "측정방식",
-      "담당팀",
-      "지점담당자",
-      "진단규칙 / 조치코드",
-      "표준오류명 / 조치유형명",
-      "추정원인 / 교체장비·부품(S/N)",
-      "조치배정 / 수행구분",
-      "실제 조치자 / 출동작업자",
-      "발견자(모니터링)",
-      "조치요청 / 작업요약",
-      "상세 조치내용 및 경과 (비고)"
+      "No", "이력구분", "발생/작업일자", "확인/종료/작업구분", "진행상태", "지속일수(일)",
+      "수계(권역)", "관측소코드", "관측소명", "측정방식", "담당팀", "지점담당자",
+      "진단규칙 / 조치코드", "표준오류명 / 조치유형명", "추정원인 / 교체장비·부품(S/N)",
+      "조치배정 / 수행구분", "실제 조치자 / 출동작업자", "발견자(모니터링)",
+      "조치요청 / 작업요약", "상세 조치내용 및 경과 (비고)"
     ];
 
     const unifiedRowsAoA = unifiedFiltered.map((item, idx) => {
@@ -2000,60 +2013,33 @@ class ErrorLedgerManager {
       ];
     });
 
-    const wsUnified = XLSX.utils.aoa_to_sheet([unifiedHeaders, ...unifiedRowsAoA]);
-    wsUnified["!cols"] = [
-      { wch: 6 },  // No
-      { wch: 18 }, // 이력구분
-      { wch: 13 }, // 일자
-      { wch: 16 }, // 확인/종료
-      { wch: 11 }, // 상태
-      { wch: 11 }, // 지속일수
-      { wch: 10 }, // 수계
-      { wch: 12 }, // 관측소코드
-      { wch: 22 }, // 관측소명
-      { wch: 10 }, // 측정방식
-      { wch: 13 }, // 담당팀
-      { wch: 12 }, // 지점담당자
-      { wch: 18 }, // 규칙/조치코드
-      { wch: 24 }, // 오류명/조치유형
-      { wch: 36 }, // 추정원인/교체내역
-      { wch: 18 }, // 조치구분
-      { wch: 18 }, // 실제조치자
-      { wch: 13 }, // 발견자
-      { wch: 24 }, // 조치요청
-      { wch: 52 }  // 상세내용
-    ];
+    const wsUnified = makeSheet(
+      `📋 ${stObj ? `[${stObj.name}] ` : "전국 "}모니터링·유지관리 통합 조치 타임라인`,
+      `총 ${unifiedRowsAoA.length}건 통합 이력 (모니터링 오류 + 현장 유지관리) | 기준일: ${todayIso}`,
+      unifiedHeaders,
+      unifiedRowsAoA,
+      {
+        headerBg: "1E3A8A",
+        aligns: ["center", "center", "center", "center", "center", "center", "center", "center", "left", "center", "center", "center", "center", "left", "left", "center", "center", "center", "left", "left"],
+        statusCols: [1, 4, 9]
+      }
+    );
     XLSX.utils.book_append_sheet(wb, wsUnified, "1.통합이력(모니터링+유지관리)");
 
-    // 2. Sheet 2: 모니터링 조치·오류관리대장 (전용 시트)
+    // 2. Sheet 2: 모니터링 조치·오류관리대장 (전용 시트 - 이력ID 포함, 수정 후 재업로드 가능!)
     const ledgerHeaders = [
-      "No",
-      "최초발생일",
-      "최근확인일",
-      "종료일",
-      "지속일수(일)",
-      "진행상태",
-      "수계(권역)",
-      "관측소코드",
-      "관측소명",
-      "측정방식",
-      "담당팀",
-      "지점담당자",
-      "발견자(모니터링)",
-      "HydroMonitor 규칙코드",
-      "표준 오류명",
-      "우선순위",
-      "추정 원인",
-      "조치 배정 구분",
-      "실제 조치자(수기)",
-      "조치 요청/수행 내용",
-      "상세 비고 (조치내용 및 경과)"
+      "이력ID(수정불가)", "No", "최초발생일", "최근확인일", "종료일", "지속일수(일)",
+      "진행상태", "수계(권역)", "관측소코드", "관측소명", "측정방식", "담당팀",
+      "지점담당자", "발견자(모니터링)", "HydroMonitor 규칙코드", "표준 오류명",
+      "우선순위", "추정 원인", "조치 배정 구분", "실제 조치자(수기)",
+      "조치 요청/수행 내용", "상세 비고 (조치내용 및 경과)"
     ];
 
     const ledgerRows = this.logs.map((r, idx) => {
       const basin = this.normalizeBasin(r.region || "한강");
       const teamLabel = r.assigned_team ? `${basin} ${r.assigned_team}팀` : "-";
       return [
+        r.id || "",
         idx + 1,
         r.first_occur_date || "",
         r.check_date || "",
@@ -2078,13 +2064,20 @@ class ErrorLedgerManager {
       ];
     });
 
-    const wsLedger = XLSX.utils.aoa_to_sheet([ledgerHeaders, ...ledgerRows]);
-    wsLedger["!cols"] = [
-      { wch: 6 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 11 }, { wch: 11 },
-      { wch: 10 }, { wch: 12 }, { wch: 22 }, { wch: 11 }, { wch: 13 }, { wch: 12 },
-      { wch: 14 }, { wch: 19 }, { wch: 26 }, { wch: 9 }, { wch: 32 }, { wch: 18 },
-      { wch: 16 }, { wch: 24 }, { wch: 52 }
-    ];
+    const wsLedger = makeSheet(
+      "🛰️ 모니터링 조치·오류관리대장 (수정·일괄업로드 가능 양식)",
+      `총 ${ledgerRows.length}건 | 기준일: ${todayIso}`,
+      ledgerHeaders,
+      ledgerRows,
+      {
+        headerBg: "1D4ED8",
+        aligns: ["center", "center", "center", "center", "center", "center", "center", "center", "center", "left", "center", "center", "center", "center", "center", "left", "center", "left", "center", "center", "left", "left"],
+        statusCols: [6, 10, 16],
+        colHeaderBgs: { 0: "475569", 1: "475569", 5: "475569" },
+        colTints: { 0: "F1F5F9" },
+        guideText: "📌 [양식 안내] 기존 행 수정 시 '이력ID(수정불가)'를 유지하고, 신규 추가 시 빈칸으로 두세요. [섹션 4: 모니터링 오류관리대장] 밀어넣기에 업로드하면 중복 없이 반영됩니다."
+      }
+    );
     XLSX.utils.book_append_sheet(wb, wsLedger, "2.모니터링_오류관리대장");
 
     // 3. Sheet 3: 현장 유지관리·장비교체 이력 (전용 시트)
@@ -2108,11 +2101,17 @@ class ErrorLedgerManager {
       m.worker || "-",
       m.detail || ""
     ]);
-    const wsMaint = XLSX.utils.aoa_to_sheet([maintHeaders, ...maintRows]);
-    wsMaint["!cols"] = [
-      { wch: 6 }, { wch: 12 }, { wch: 16 }, { wch: 12 }, { wch: 10 }, { wch: 12 },
-      { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 24 }, { wch: 38 }, { wch: 18 }, { wch: 50 }
-    ];
+    const wsMaint = makeSheet(
+      "🛠️ 현장 유지관리 및 장비·부품 교체 이력",
+      `총 ${maintRows.length}건 | 기준일: ${todayIso}`,
+      maintHeaders,
+      maintRows,
+      {
+        headerBg: "5B21B6",
+        aligns: ["center", "center", "center", "center", "center", "center", "left", "center", "center", "left", "left", "center", "left"],
+        statusCols: [3]
+      }
+    );
     XLSX.utils.book_append_sheet(wb, wsMaint, "3.현장유지관리_교체이력");
 
     // 4. Sheet 4: 지점별 담당자 현황 (시설목록 호환 시트)
@@ -2128,10 +2127,18 @@ class ErrorLedgerManager {
       a.assigned_manager || "",
       this.formatBasinTeamManager(a.region, a.assigned_team, a.assigned_manager)
     ]);
-    const wsAssign = XLSX.utils.aoa_to_sheet([assignHeaders, ...assignRows]);
-    wsAssign["!cols"] = [
-      { wch: 6 }, { wch: 12 }, { wch: 14 }, { wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 22 }
-    ];
+    const wsAssign = makeSheet(
+      "👥 지점별 담당팀·담당자 배정 현황 (시설목록)",
+      `총 ${assignRows.length}개소 | 기준일: ${todayIso}`,
+      assignHeaders,
+      assignRows,
+      {
+        headerBg: "047857",
+        aligns: ["center", "center", "center", "left", "center", "center", "center", "center"],
+        colHeaderBgs: { 0: "475569", 2: "475569", 7: "64748B" },
+        colTints: { 0: "F1F5F9", 2: "F1F5F9" }
+      }
+    );
     XLSX.utils.book_append_sheet(wb, wsAssign, "4.시설목록(지점담당자)");
 
     // 5. Sheet 5: 지점별 조치 종합 집계 현황 (151개소 요약)
@@ -2152,17 +2159,24 @@ class ErrorLedgerManager {
       s.latestDate || "-",
       s.latestSummary || "-"
     ]);
-    const wsSummary = XLSX.utils.aoa_to_sheet([stSummaryHeaders, ...stSummaryRows]);
-    wsSummary["!cols"] = [
-      { wch: 6 }, { wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 10 },
-      { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 45 }
-    ];
+    const wsSummary = makeSheet(
+      "🏢 관측소별 모니터링·유지관리 조치 종합 집계 현황",
+      `이력 보유 관측소 ${stSummaryRows.length}개소 (조치 빈발 순) | 기준일: ${todayIso}`,
+      stSummaryHeaders,
+      stSummaryRows,
+      {
+        headerBg: "0F766E",
+        aligns: ["center", "left", "center", "center", "center", "center", "center", "right", "right", "right", "right", "center", "left"],
+        colHeaderBgs: { 7: "1E3A8A", 8: "1D4ED8", 9: "B91C1C", 10: "5B21B6" },
+        statusCols: [5]
+      }
+    );
     XLSX.utils.book_append_sheet(wb, wsSummary, "5.지점별_조치종합집계");
 
-    const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const today = todayIso.replace(/-/g, "");
     XLSX.writeFile(wb, `HydroHub_${stationPrefix}모니터링_유지관리_통합이력대장_${today}.xlsx`);
     if (window.app) {
-      window.app.showToast(`📥 총 ${unifiedFiltered.length}건(모니터링+유지관리)의 통합 이력 엑셀(.xlsx)이 다운로드되었습니다.`, "success");
+      window.app.showToast(`📥 총 ${unifiedFiltered.length}건(5개 서식 시트)의 통합 이력 엑셀(.xlsx)이 다운로드되었습니다.`, "success");
     }
   }
 

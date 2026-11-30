@@ -925,11 +925,93 @@ router.post("/maintenance-history/batch", verifyToken, async (req, res) => {
       return res.status(400).json({ success: false, message: "가져올 이력 데이터 목록이 비어있습니다." });
     }
     const result = await dbService.batchCreateMaintenanceHistory(records);
-    logActivity(req.user, "유지관리이력일괄등록", `${records.length}건`, `유지관리 이력 일괄 가져오기 처리`, req.ip);
-    res.json({ success: true, count: result.count, message: `${result.count}건의 유지관리 이력이 일괄 등록되었습니다.` });
+    logActivity(req.user, "유지관리이력일괄등록", `${result.count}건`, `유지관리 이력 엑셀 반영 (신규 ${result.inserted}건, 수정 ${result.updated}건, 중복제외 ${result.skipped}건)`, req.ip);
+    res.json({
+      success: true,
+      ...result,
+      message: `유지관리 이력 반영 완료: 신규 ${result.inserted}건, 수정 ${result.updated}건${result.skipped > 0 ? `, 중복제외 ${result.skipped}건` : ""}`
+    });
   } catch (err) {
     console.error("Batch maintenance history error:", err);
     res.status(500).json({ success: false, message: "유지관리 이력 일괄 등록 실패: " + err.message });
+  }
+});
+
+router.post("/monitoring-logs/batch", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ success: false, message: "모니터링 오류·조치 이력 엑셀 일괄 반영은 최고 관리자(admin)만 가능합니다." });
+    }
+    const { records } = req.body;
+    if (!Array.isArray(records) || records.length === 0) {
+      return res.status(400).json({ success: false, message: "반영할 모니터링 오류·조치 이력 데이터가 비어있습니다." });
+    }
+    const result = await dbService.batchUpsertMonitoringErrorLogs(records, `${req.user.name} (엑셀반영)`);
+    logActivity(req.user, "모니터링이력일괄반영", `${result.count}건`, `모니터링 오류관리대장 엑셀 반영 (신규 ${result.inserted}건, 수정 ${result.updated}건, 중복제외 ${result.skipped}건)`, req.ip);
+    res.json({
+      success: true,
+      ...result,
+      message: `모니터링 오류관리대장 반영 완료: 신규 ${result.inserted}건, 수정 ${result.updated}건${result.skipped > 0 ? `, 중복제외 ${result.skipped}건` : ""}`
+    });
+  } catch (err) {
+    console.error("Batch monitoring error logs error:", err);
+    res.status(500).json({ success: false, message: "모니터링 오류관리대장 일괄 반영 실패: " + err.message });
+  }
+});
+
+// 11.4 Annual Maintenance Year Plans (Multi-Year Generic Task Definitions & Carryover)
+router.get("/maintenance-years", verifyToken, async (req, res) => {
+  try {
+    const years = await dbService.getMaintenanceYears();
+    res.json({ success: true, data: years });
+  } catch (err) {
+    console.error("Get maintenance years error:", err);
+    res.status(500).json({ success: false, message: "연도별 유지관리 과업 목록 조회 실패: " + err.message });
+  }
+});
+
+router.post("/maintenance-years", verifyToken, async (req, res) => {
+  try {
+    const result = await dbService.createMaintenanceYear(req.body || {});
+    logActivity(
+      req.user,
+      "연도별과업생성",
+      `${result.yearConfig.year}년 과업계획`,
+      `방식: ${req.body.mode || "carryover"} (이월 지점: ${result.carriedStationsCount}개소, 이월 과업: ${result.carriedTasksCount}건)`,
+      req.ip
+    );
+    res.json({
+      success: true,
+      ...result,
+      message: `${result.yearConfig.year}년 유지관리 과업 계획이 생성되었습니다.${result.carriedTasksCount > 0 ? ` (미완료 ${result.carriedTasksCount}건 / ${result.carriedStationsCount}개소 자동 이월)` : ""}`
+    });
+  } catch (err) {
+    console.error("Create maintenance year error:", err);
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+router.put("/maintenance-years/:year", verifyToken, async (req, res) => {
+  try {
+    const updated = await dbService.saveMaintenanceYear(req.params.year, req.body || {});
+    logActivity(req.user, "연도별과업항목수정", `${updated.year}년 과업계획`, `과업 항목 ${updated.taskDefinitions.length}종 저장 (${updated.contractor})`, req.ip);
+    res.json({ success: true, data: updated, message: `${updated.year}년 과업 항목(${updated.taskDefinitions.length}종)이 저장되었습니다.` });
+  } catch (err) {
+    console.error("Update maintenance year error:", err);
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+router.delete("/maintenance-years/:year", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ success: false, message: "연도별 과업 계획 삭제는 최고 관리자(admin)만 가능합니다." });
+    }
+    const result = await dbService.deleteMaintenanceYear(req.params.year);
+    logActivity(req.user, "연도별과업삭제", `${result.deleted}년 과업계획`, `연도별 과업 구성 삭제`, req.ip);
+    res.json({ success: true, ...result, message: `${result.deleted}년 과업 계획이 삭제되었습니다.` });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
   }
 });
 

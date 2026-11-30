@@ -174,6 +174,19 @@ async function initDb() {
     sqliteDb.run(`ALTER TABLE maintenance_history ADD COLUMN cause_category TEXT`, () => {});
     sqliteDb.run(`ALTER TABLE maintenance_history ADD COLUMN action_method TEXT`, () => {});
 
+    // Annual Maintenance Year Configurations Table (Multi-Year Generic Task Plans)
+    sqliteDb.run(`
+      CREATE TABLE IF NOT EXISTS maintenance_year_configs (
+        year INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        contractor TEXT DEFAULT 'RNS(용역사) + 기술원',
+        memo TEXT DEFAULT '',
+        task_definitions_json TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
     // Quality Monitoring Hourly Snapshots Table (Diff alert & 30-day retention)
     sqliteDb.run(`
       CREATE TABLE IF NOT EXISTS quality_hourly_snapshots (
@@ -1244,41 +1257,96 @@ const dbService = {
   },
 
   async batchCreateMaintenanceHistory(records) {
-    if (!Array.isArray(records) || records.length === 0) return { count: 0 };
-    if (supabase) {
-      await supabase.from("maintenance_history").insert(records).catch(err => console.warn("Supabase batch insert warning:", err));
+    if (!Array.isArray(records) || records.length === 0) return { count: 0, inserted: 0, updated: 0, skipped: 0 };
+    let inserted = 0;
+    let updated = 0;
+    let skipped = 0;
+    const toSupabaseInsert = [];
+
+    for (const r of records) {
+      const recId = parseInt(r.id, 10);
+      const stId = parseInt(r.station_id, 10) || 1;
+      const stName = String(r.station_name || "").trim();
+      const issueDate = String(r.issue_date || r.action_date || new Date().toISOString().slice(0, 10)).trim();
+      const actionDate = String(r.action_date || new Date().toISOString().slice(0, 10)).trim();
+      const actionType = String(r.action_type || "정기점검").trim();
+      const category = String(r.category || "전원·안전").trim();
+      const causeCategory = String(r.cause_category || "").trim();
+      const targetEq = String(r.target_equipment || "").trim();
+      const actionMethod = String(r.action_method || "").trim();
+      const desc = String(r.description || "").trim();
+      const actorType = String(r.actor_type || "기술원(자체)").trim();
+      const workerName = String(r.worker_name || "").trim();
+      const resultStatus = String(r.result_status || "완료").trim();
+      const cost = parseInt(r.cost, 10) || 0;
+      const memo = String(r.memo || "").trim();
+      const createdBy = String(r.created_by || "관리자 (엑셀일괄반영)").trim();
+
+      // 1. Update existing record if valid ID is provided
+      if (recId > 0) {
+        const existingById = await new Promise((resolve) => {
+          sqliteDb.get("SELECT id FROM maintenance_history WHERE id = ?", [recId], (err, row) => resolve(row || null));
+        });
+        if (existingById) {
+          await new Promise((resolve, reject) => {
+            sqliteDb.run(
+              `UPDATE maintenance_history SET
+                station_id = ?, station_name = ?, issue_date = ?, action_date = ?, action_type = ?,
+                category = ?, cause_category = ?, target_equipment = ?, action_method = ?,
+                description = ?, actor_type = ?, worker_name = ?, result_status = ?, cost = ?, memo = ?,
+                updated_at = CURRENT_TIMESTAMP
+               WHERE id = ?`,
+              [stId, stName, issueDate, actionDate, actionType, category, causeCategory, targetEq, actionMethod, desc, actorType, workerName, resultStatus, cost, memo, recId],
+              (err) => err ? reject(err) : resolve()
+            );
+          });
+          if (supabase) {
+            await supabase.from("maintenance_history").update({
+              station_id: stId, station_name: stName, issue_date: issueDate, action_date: actionDate,
+              action_type: actionType, category, target_equipment: targetEq, description: desc,
+              actor_type: actorType, worker_name: workerName, result_status: resultStatus, cost, memo
+            }).eq("id", recId).catch(() => {});
+          }
+          updated++;
+          continue;
+        }
+      }
+
+      // 2. Deduplication check for new inserts (same station + action_date + action_type + description)
+      const duplicate = await new Promise((resolve) => {
+        sqliteDb.get(
+          `SELECT id FROM maintenance_history WHERE station_name = ? AND action_date = ? AND action_type = ? AND description = ? LIMIT 1`,
+          [stName, actionDate, actionType, desc],
+          (err, row) => resolve(row || null)
+        );
+      });
+      if (duplicate) {
+        skipped++;
+        continue;
+      }
+
+      // 3. Insert new record
+      await new Promise((resolve, reject) => {
+        sqliteDb.run(
+          `INSERT INTO maintenance_history (station_id, station_name, issue_date, action_date, action_type, category, cause_category, target_equipment, action_method, description, actor_type, worker_name, result_status, cost, memo, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [stId, stName, issueDate, actionDate, actionType, category, causeCategory, targetEq, actionMethod, desc, actorType, workerName, resultStatus, cost, memo, createdBy],
+          (err) => err ? reject(err) : resolve()
+        );
+      });
+      toSupabaseInsert.push({
+        station_id: stId, station_name: stName, issue_date: issueDate, action_date: actionDate,
+        action_type: actionType, category, target_equipment: targetEq, description: desc,
+        actor_type: actorType, worker_name: workerName, result_status: resultStatus, cost, memo, created_by: createdBy
+      });
+      inserted++;
     }
 
-    return new Promise((resolve, reject) => {
-      sqliteDb.serialize(() => {
-        const stmt = sqliteDb.prepare(`
-          INSERT INTO maintenance_history (station_id, station_name, issue_date, action_date, action_type, category, target_equipment, description, actor_type, worker_name, result_status, cost, memo, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-        for (const r of records) {
-          stmt.run(
-            parseInt(r.station_id, 10),
-            r.station_name || "",
-            r.issue_date || r.action_date || new Date().toISOString().slice(0, 10),
-            r.action_date || new Date().toISOString().slice(0, 10),
-            r.action_type || "정기점검",
-            r.category || "전원·안전",
-            r.target_equipment || "",
-            r.description || "",
-            r.actor_type || "기술원(자체)",
-            r.worker_name || "",
-            r.result_status || "완료",
-            parseInt(r.cost, 10) || 0,
-            r.memo || "",
-            r.created_by || "일괄가져오기"
-          );
-        }
-        stmt.finalize((err) => {
-          if (err) return reject(err);
-          resolve({ count: records.length });
-        });
-      });
-    });
+    if (supabase && toSupabaseInsert.length > 0) {
+      await supabase.from("maintenance_history").insert(toSupabaseInsert).catch(err => console.warn("Supabase batch insert warning:", err));
+    }
+
+    return { count: inserted + updated, inserted, updated, skipped };
   },
 
   // Activity Logs
@@ -1288,7 +1356,7 @@ const dbService = {
       let query = supabase
         .from("activity_logs")
         .select("*")
-        .not("action_type", "in", '("SYS_EMAIL_CONFIG","SYS_EMAIL_LOG","SYS_HOURLY_SNAPSHOT")')
+        .not("action_type", "in", '("SYS_EMAIL_CONFIG","SYS_EMAIL_LOG","SYS_HOURLY_SNAPSHOT","SYS_MAINT_YEARS","SYS_MON_LOGS_SNAPSHOT")')
         .order("id", { ascending: false })
         .limit(limit);
       if (options.username && options.username !== "all") query = query.eq("username", options.username);
@@ -1299,7 +1367,7 @@ const dbService = {
     return new Promise((resolve, reject) => {
       let q = "SELECT * FROM activity_logs";
       let p = [];
-      let conds = ["action_type NOT IN ('SYS_EMAIL_CONFIG','SYS_EMAIL_LOG','SYS_HOURLY_SNAPSHOT')"];
+      let conds = ["action_type NOT IN ('SYS_EMAIL_CONFIG','SYS_EMAIL_LOG','SYS_HOURLY_SNAPSHOT','SYS_MAINT_YEARS','SYS_MON_LOGS_SNAPSHOT')"];
       if (options.username && options.username !== "all") { conds.push("username = ?"); p.push(options.username); }
       if (options.actionType && options.actionType !== "all") { conds.push("action_type = ?"); p.push(options.actionType); }
       if (conds.length > 0) q += " WHERE " + conds.join(" AND ");
@@ -1824,7 +1892,107 @@ const dbService = {
     return { codebook, stationAssignments };
   },
 
+  async _syncMonitoringLogsToCloud() {
+    if (!supabase) return;
+    try {
+      const allRows = await new Promise((resolve, reject) => {
+        sqliteDb.all("SELECT * FROM monitoring_error_logs ORDER BY id ASC", [], (err, rows) => err ? reject(err) : resolve(rows || []));
+      });
+      const jsonStr = JSON.stringify(allRows);
+      const { data: existing } = await supabase
+        .from("activity_logs")
+        .select("id")
+        .eq("action_type", "SYS_MON_LOGS_SNAPSHOT")
+        .eq("target_name", "MONITORING_ERROR_LOGS")
+        .order("id", { ascending: false })
+        .limit(1);
+
+      if (existing && existing.length > 0) {
+        await supabase
+          .from("activity_logs")
+          .update({ details: jsonStr, ip_address: new Date().toISOString() })
+          .eq("id", existing[0].id);
+      } else {
+        await supabase.from("activity_logs").insert([{
+          username: "system",
+          name: "모니터링조치대장",
+          position: "시스템",
+          action_type: "SYS_MON_LOGS_SNAPSHOT",
+          target_name: "MONITORING_ERROR_LOGS",
+          details: jsonStr,
+          ip_address: new Date().toISOString()
+        }]);
+      }
+      console.log(`☁️ [Supabase] Synced monitoring_error_logs snapshot (${allRows.length} rows).`);
+    } catch (e) {
+      console.warn("⚠️ [Supabase] Failed to sync monitoring_error_logs snapshot:", e.message);
+    }
+  },
+
+  async ensureMonitoringLogsHydrated() {
+    if (!supabase) return;
+    if (this._monLogsHydratedPromise) return this._monLogsHydratedPromise;
+    this._monLogsHydratedPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("activity_logs")
+          .select("details")
+          .eq("action_type", "SYS_MON_LOGS_SNAPSHOT")
+          .eq("target_name", "MONITORING_ERROR_LOGS")
+          .order("id", { ascending: false })
+          .limit(1);
+
+        if (!error && data && data.length > 0 && data[0].details) {
+          const cloudRows = JSON.parse(data[0].details);
+          if (Array.isArray(cloudRows) && cloudRows.length > 0) {
+            await new Promise((resolve, reject) => {
+              sqliteDb.serialize(() => {
+                sqliteDb.run("BEGIN TRANSACTION");
+                sqliteDb.run("DELETE FROM monitoring_error_logs");
+                const stmt = sqliteDb.prepare(`
+                  INSERT INTO monitoring_error_logs
+                  (id, station_id, station_code, station_name, region, install_method, assigned_team, assigned_manager,
+                   check_date, first_occur_date, discoverer, error_code, error_name, error_status, priority,
+                   logger_status, sender_status, phenomenon, cause_basis, action_request, action_actor_category,
+                   actual_worker, end_date, duration_days, memo, created_by, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `);
+                for (const r of cloudRows) {
+                  stmt.run(
+                    r.id, r.station_id || null, r.station_code || "", r.station_name || "",
+                    r.region || "", r.install_method || "EWSV", r.assigned_team || "", r.assigned_manager || "",
+                    r.check_date || "", r.first_occur_date || "", r.discoverer || "미기록",
+                    r.error_code || "", r.error_name || "", r.error_status || "조치요청", r.priority || "높음",
+                    r.logger_status || "-", r.sender_status || "-", r.phenomenon || "-", r.cause_basis || "-",
+                    r.action_request || "-", r.action_actor_category || "", r.actual_worker || "",
+                    r.end_date || "", r.duration_days || 0, r.memo || "",
+                    r.created_by || "시스템", r.created_at || new Date().toISOString(), r.updated_at || new Date().toISOString()
+                  );
+                }
+                stmt.finalize((err) => {
+                  if (err) {
+                    sqliteDb.run("ROLLBACK", () => reject(err));
+                  } else {
+                    sqliteDb.run("COMMIT", () => resolve());
+                  }
+                });
+              });
+            });
+            console.log(`☁️ [Supabase] Hydrated ${cloudRows.length} monitoring_error_logs from Cloud DB (completion states preserved).`);
+            return;
+          }
+        }
+        // If no cloud snapshot exists yet, seed current local SQLite rows up to Cloud DB
+        await this._syncMonitoringLogsToCloud();
+      } catch (e) {
+        console.warn("⚠️ [Supabase] Monitoring logs cloud hydration warning:", e.message);
+      }
+    })();
+    return this._monLogsHydratedPromise;
+  },
+
   async getMonitoringErrorLogs(filters = {}) {
+    await this.ensureMonitoringLogsHydrated();
     const allRows = await new Promise((resolve, reject) => {
       sqliteDb.all(
         `SELECT * FROM monitoring_error_logs
@@ -2004,7 +2172,8 @@ const dbService = {
     return { rows, activeIssue };
   },
 
-  async createMonitoringErrorLog(data) {
+  async createMonitoringErrorLog(data, skipCloudSync = false) {
+    if (!skipCloudSync) await this.ensureMonitoringLogsHydrated();
     const today = new Date().toISOString().slice(0, 10);
     const check_date = data.check_date || today;
     const first_occur_date = data.first_occur_date || check_date;
@@ -2053,10 +2222,14 @@ const dbService = {
           resolve({ id: this.lastID, ...data, check_date, first_occur_date, end_date, duration_days, action_actor_category });
         }
       );
+    }).then(async (res) => {
+      if (!skipCloudSync) await this._syncMonitoringLogsToCloud();
+      return res;
     });
   },
 
-  async updateMonitoringErrorLog(id, data) {
+  async updateMonitoringErrorLog(id, data, skipCloudSync = false) {
+    if (!skipCloudSync) await this.ensureMonitoringLogsHydrated();
     const existing = await new Promise((resolve, reject) => {
       sqliteDb.get("SELECT * FROM monitoring_error_logs WHERE id = ?", [id], (err, row) => {
         if (err) return reject(err);
@@ -2114,7 +2287,290 @@ const dbService = {
           resolve({ ...merged, id, duration_days, action_actor_category });
         }
       );
+    }).then(async (res) => {
+      if (!skipCloudSync) await this._syncMonitoringLogsToCloud();
+      return res;
     });
+  },
+
+  async batchUpsertMonitoringErrorLogs(records, createdBy = "관리자 (엑셀일괄반영)") {
+    await this.ensureMonitoringLogsHydrated();
+    if (!Array.isArray(records) || records.length === 0) {
+      return { count: 0, inserted: 0, updated: 0, skipped: 0 };
+    }
+    let inserted = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const r of records) {
+      const recId = parseInt(r.id, 10);
+      if (recId > 0) {
+        const exists = await new Promise((resolve) => {
+          sqliteDb.get("SELECT id FROM monitoring_error_logs WHERE id = ?", [recId], (err, row) => resolve(row || null));
+        });
+        if (exists) {
+          await this.updateMonitoringErrorLog(recId, { ...r, clear_end_date: r.error_status && r.error_status !== "종료" }, true);
+          updated++;
+          continue;
+        }
+      }
+
+      const stName = String(r.station_name || "").trim();
+      const firstDate = String(r.first_occur_date || r.check_date || "").trim();
+      const errCode = String(r.error_code || "").trim();
+      const memoStr = String(r.memo || "").trim();
+      if (!stName) {
+        skipped++;
+        continue;
+      }
+
+      // Deduplication check
+      const dup = await new Promise((resolve) => {
+        sqliteDb.get(
+          `SELECT id FROM monitoring_error_logs WHERE station_name = ? AND first_occur_date = ? AND error_code = ? AND memo = ? LIMIT 1`,
+          [stName, firstDate, errCode, memoStr],
+          (err, row) => resolve(row || null)
+        );
+      });
+      if (dup) {
+        skipped++;
+        continue;
+      }
+
+      await this.createMonitoringErrorLog({ ...r, created_by: createdBy }, true);
+      inserted++;
+    }
+
+    if (inserted > 0 || updated > 0) {
+      await this._syncMonitoringLogsToCloud();
+    }
+    return { count: inserted + updated, inserted, updated, skipped };
+  },
+
+  // ========================================================
+  // Annual Maintenance Year Plans (Multi-Year Generic Tasks)
+  // ========================================================
+  getDefault2026Tasks() {
+    return [
+      { key: "breaker", name: "자동복구 누전차단기", category: "⚡ 전원 · 안전", owner: "공통", icon: "⚡", desc: "원격 자동 복구 차단기 설치" },
+      { key: "battery", name: "노후 배터리 교체", category: "⚡ 전원 · 안전", owner: "공통", icon: "🔋", desc: "수명 만료 백업 배터리 교체" },
+      { key: "solar", name: "태양광 설비 정비", category: "⚡ 전원 · 안전", owner: "공통", icon: "☀️", desc: "독립전원 패널 및 컨트롤러 정비" },
+      { key: "extinguisherRNS", name: "소화기 비치 (용역사)", category: "⚡ 전원 · 안전", owner: "용역사(RNS)", icon: "🧯", desc: "리버앤씨(RNS) 소화기 비치" },
+      { key: "extinguisherKIHS", name: "소화기 비치 (기술원)", category: "⚡ 전원 · 안전", owner: "기술원(자체)", icon: "🧯", desc: "한국수자원조사기술원 자체 비치" },
+      { key: "dpConverter", name: "DP컨버터 교체/설치", category: "🔌 통신 · 데이터", owner: "공통", icon: "🔌", desc: "전 지점 신규 DP컨버터 적용" },
+      { key: "osUpgrade", name: "OS 업그레이드", category: "🔌 통신 · 데이터", owner: "공통", icon: "💻", desc: "로거/센더 펌웨어 및 OS 현행화" },
+      { key: "logger", name: "Logger(로거) 교체", category: "🔌 통신 · 데이터", owner: "공통", icon: "📟", desc: "노후 수집 로거 신규 교체" },
+      { key: "sender", name: "Sender(센더) 교체", category: "🔌 통신 · 데이터", owner: "공통", icon: "📡", desc: "데이터 전송 센더 교체" },
+      { key: "rvBox", name: "RV박스 정비/교체", category: "🔌 통신 · 데이터", owner: "공통", icon: "📦", desc: "외함 내 RV박스 정비" },
+      { key: "dualGaugeUpdate", name: "유속계(2대) 현행화", category: "🌊 센서 · 계측", owner: "공통", icon: "🌊", desc: "CM600/CM1200 복합 운영 현행화" },
+      { key: "waterLevelGauge", name: "수위계 신설/정비", category: "🌊 센서 · 계측", owner: "공통", icon: "📏", desc: "수위계 신규 설치 및 위치 정비" },
+      { key: "anemometer", name: "풍향풍속계 설치", category: "🌊 센서 · 계측", owner: "공통", icon: "💨", desc: "기상 풍황 관측 센서 설치" },
+      { key: "infoBoard", name: "관측소 현황판 설치", category: "🪧 현장표지", owner: "공통", icon: "🪧", desc: "시설 안내 현황판 제작 및 부착" },
+      { key: "signNakdong", name: "점용표지판 (낙동강)", category: "🪧 현장표지", owner: "낙동강", icon: "🚩", desc: "낙동강 하천점용허가 표지판" },
+      { key: "signYeongsan", name: "점용표지판 (영산강)", category: "🪧 현장표지", owner: "영산강", icon: "🚩", desc: "영산강 하천점용허가 표지판" },
+      { key: "cctvWired", name: "CCTV 유선 연결", category: "📹 영상 · 감시", owner: "공통", icon: "📹", desc: "안정적 영상 전송 유선망 결선" },
+      { key: "cctvNew", name: "CCTV 신규 설치", category: "📹 영상 · 감시", owner: "공통", icon: "🎥", desc: "신규 모니터링 카메라 설치" },
+      { key: "nvr", name: "NVR(녹화기) 설치", category: "📹 영상 · 감시", owner: "공통", icon: "📼", desc: "현장 영상 녹화 저장장치 구축" }
+    ];
+  },
+
+  async _syncMaintYearsToCloud(yearsList) {
+    if (!supabase || !Array.isArray(yearsList)) return;
+    try {
+      const jsonStr = JSON.stringify(yearsList);
+      const { data: existing } = await supabase
+        .from("activity_logs")
+        .select("id")
+        .eq("action_type", "SYS_MAINT_YEARS")
+        .eq("target_name", "MAINTENANCE_YEAR_CONFIGS")
+        .order("id", { ascending: false })
+        .limit(1);
+      if (existing && existing.length > 0) {
+        await supabase.from("activity_logs").update({ details: jsonStr, ip_address: new Date().toISOString() }).eq("id", existing[0].id);
+      } else {
+        await supabase.from("activity_logs").insert([{
+          username: "system", name: "유지관리과업엔진", position: "시스템",
+          action_type: "SYS_MAINT_YEARS", target_name: "MAINTENANCE_YEAR_CONFIGS",
+          details: jsonStr, ip_address: new Date().toISOString()
+        }]);
+      }
+    } catch (e) {
+      console.warn("⚠️ [Supabase] Failed to sync maintenance years:", e.message);
+    }
+  },
+
+  async getMaintenanceYears() {
+    let rows = await new Promise((resolve, reject) => {
+      sqliteDb.all("SELECT * FROM maintenance_year_configs ORDER BY year ASC", [], (err, r) => err ? reject(err) : resolve(r || []));
+    });
+
+    // Hydrate from Supabase if local has no configs yet (e.g., fresh Render boot)
+    if (rows.length === 0 && supabase) {
+      try {
+        const { data } = await supabase
+          .from("activity_logs")
+          .select("details")
+          .eq("action_type", "SYS_MAINT_YEARS")
+          .eq("target_name", "MAINTENANCE_YEAR_CONFIGS")
+          .order("id", { ascending: false })
+          .limit(1);
+        if (data && data.length > 0 && data[0].details) {
+          const cloudYears = JSON.parse(data[0].details);
+          if (Array.isArray(cloudYears) && cloudYears.length > 0) {
+            for (const cy of cloudYears) {
+              await new Promise((resolve) => {
+                sqliteDb.run(
+                  `INSERT OR REPLACE INTO maintenance_year_configs (year, title, contractor, memo, task_definitions_json, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+                  [parseInt(cy.year, 10), cy.title || `${cy.year}년 유지관리 과업`, cy.contractor || "RNS(용역사) + 기술원", cy.memo || "", JSON.stringify(cy.taskDefinitions || [])],
+                  () => resolve()
+                );
+              });
+            }
+            rows = await new Promise((resolve, reject) => {
+              sqliteDb.all("SELECT * FROM maintenance_year_configs ORDER BY year ASC", [], (err, r) => err ? reject(err) : resolve(r || []));
+            });
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Ensure 2026 default plan always exists
+    if (!rows.some(r => Number(r.year) === 2026)) {
+      const def2026 = this.getDefault2026Tasks();
+      await new Promise((resolve, reject) => {
+        sqliteDb.run(
+          `INSERT OR REPLACE INTO maintenance_year_configs (year, title, contractor, memo, task_definitions_json) VALUES (?, ?, ?, ?, ?)`,
+          [2026, "2026년 자동유량관측시설 유지관리 과업", "RNS(용역사) + 기술원", "기존 2026년 18종(19항목) 유지관리 과업 기본 이관", JSON.stringify(def2026)],
+          (err) => err ? reject(err) : resolve()
+        );
+      });
+      rows = await new Promise((resolve, reject) => {
+        sqliteDb.all("SELECT * FROM maintenance_year_configs ORDER BY year ASC", [], (err, r) => err ? reject(err) : resolve(r || []));
+      });
+    }
+
+    return rows.map(r => {
+      let defs = [];
+      try { defs = JSON.parse(r.task_definitions_json || "[]"); } catch (_) { defs = []; }
+      return {
+        year: Number(r.year),
+        title: r.title,
+        contractor: r.contractor || "RNS(용역사) + 기술원",
+        memo: r.memo || "",
+        taskDefinitions: defs,
+        updated_at: r.updated_at
+      };
+    });
+  },
+
+  async saveMaintenanceYear(year, payload = {}) {
+    const yr = parseInt(year, 10);
+    if (isNaN(yr) || yr < 2020 || yr > 2100) throw new Error("올바른 연도(2020~2100)를 입력하세요.");
+    const title = String(payload.title || `${yr}년 자동유량관측시설 유지관리 과업`).trim();
+    const contractor = String(payload.contractor || "RNS(용역사) + 기술원").trim();
+    const memo = String(payload.memo || "").trim();
+    const taskDefinitions = Array.isArray(payload.taskDefinitions) ? payload.taskDefinitions : [];
+
+    await new Promise((resolve, reject) => {
+      sqliteDb.run(
+        `INSERT OR REPLACE INTO maintenance_year_configs (year, title, contractor, memo, task_definitions_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+        [yr, title, contractor, memo, JSON.stringify(taskDefinitions)],
+        (err) => err ? reject(err) : resolve()
+      );
+    });
+
+    const allYears = await this.getMaintenanceYears();
+    this._syncMaintYearsToCloud(allYears).catch(() => {});
+    return allYears.find(y => y.year === yr);
+  },
+
+  async createMaintenanceYear({ year, title, contractor, memo, mode = "carryover", sourceYear = 2026 }) {
+    const yr = parseInt(year, 10);
+    if (isNaN(yr) || yr < 2020 || yr > 2100) throw new Error("올바른 연도(2020~2100)를 입력하세요.");
+    const existingYears = await this.getMaintenanceYears();
+    if (existingYears.some(y => y.year === yr)) {
+      throw new Error(`${yr}년 유지관리 과업 계획이 이미 존재합니다.`);
+    }
+
+    const srcObj = existingYears.find(y => y.year === parseInt(sourceYear, 10)) || existingYears[existingYears.length - 1];
+    const taskDefinitions = mode === "empty"
+      ? []
+      : JSON.parse(JSON.stringify(srcObj ? srcObj.taskDefinitions : this.getDefault2026Tasks()));
+
+    const savedYear = await this.saveMaintenanceYear(yr, {
+      title: title || `${yr}년 자동유량관측시설 유지관리 과업`,
+      contractor: contractor || (srcObj ? srcObj.contractor : "RNS(용역사) + 기술원"),
+      memo: memo || (mode === "carryover" ? `${srcObj?.year || 2026}년 미완료 과업 자동 이월 생성` : ""),
+      taskDefinitions
+    });
+
+    let carriedStationsCount = 0;
+    let carriedTasksCount = 0;
+
+    if (mode === "carryover" && srcObj) {
+      const srcYearKey = String(srcObj.year);
+      const dstYearKey = String(yr);
+      const stations = await this.getAllStations();
+
+      for (const st of stations) {
+        const m = st.maintenance || {};
+        const srcData = (m.yearly && m.yearly[srcYearKey])
+          ? m.yearly[srcYearKey]
+          : (srcYearKey === "2026" ? { tasks: m.tasks || {}, completedTasks: m.completedTasks || {}, customTasks: m.customTasks || [] } : null);
+        if (!srcData) continue;
+
+        const srcTasks = srcData.tasks || {};
+        const srcComp = srcData.completedTasks || {};
+        const nextTasks = {};
+        let stCarried = 0;
+
+        for (const [k, v] of Object.entries(srcTasks)) {
+          const isNeeded = (typeof v === "boolean" && v) || (typeof v === "string" && v !== "");
+          const isDone = !!(srcComp[k] && srcComp[k].completed);
+          if (isNeeded && !isDone) {
+            nextTasks[k] = true;
+            stCarried++;
+          }
+        }
+
+        const nextCustom = (Array.isArray(srcData.customTasks) ? srcData.customTasks : [])
+          .filter(ct => ct.name && ct.status !== "completed")
+          .map(ct => ({ ...ct, status: "pending", note: `[${srcYearKey}년 이월] ${ct.note || ""}`.trim() }));
+        stCarried += nextCustom.length;
+
+        if (stCarried > 0) {
+          const updatedMaint = {
+            ...m,
+            hasMaintData: true,
+            yearly: {
+              ...(m.yearly || {}),
+              [dstYearKey]: {
+                tasks: nextTasks,
+                completedTasks: {},
+                customTasks: nextCustom
+              }
+            }
+          };
+          await this.updateStationMaintenance(st.id, updatedMaint);
+          carriedStationsCount++;
+          carriedTasksCount += stCarried;
+        }
+      }
+    }
+
+    return { yearConfig: savedYear, carriedStationsCount, carriedTasksCount };
+  },
+
+  async deleteMaintenanceYear(year) {
+    const yr = parseInt(year, 10);
+    if (yr === 2026) throw new Error("기본 2026년 과업 데이터는 삭제할 수 없습니다.");
+    await new Promise((resolve, reject) => {
+      sqliteDb.run("DELETE FROM maintenance_year_configs WHERE year = ?", [yr], (err) => err ? reject(err) : resolve());
+    });
+    const allYears = await this.getMaintenanceYears();
+    this._syncMaintYearsToCloud(allYears).catch(() => {});
+    return { deleted: yr };
   },
 
   async upsertStationAssignment(data) {
@@ -2264,11 +2720,15 @@ const dbService = {
   },
 
   async deleteMonitoringErrorLog(id) {
+    await this.ensureMonitoringLogsHydrated();
     return new Promise((resolve, reject) => {
       sqliteDb.run("DELETE FROM monitoring_error_logs WHERE id = ?", [id], function(err) {
         if (err) return reject(err);
         resolve({ deleted: this.changes });
       });
+    }).then(async (res) => {
+      if (res.deleted > 0) await this._syncMonitoringLogsToCloud();
+      return res;
     });
   }
 };

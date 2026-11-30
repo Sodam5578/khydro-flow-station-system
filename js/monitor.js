@@ -770,19 +770,54 @@ class MonitorManager {
     }
 
     const wb = window.XLSX.utils.book_new();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const makeSheet = (title, subtitle, headers, dataRows, opts) => {
+      if (window.excelManager && typeof window.excelManager.buildStyledSheet === "function") {
+        return window.excelManager.buildStyledSheet(title, subtitle, headers, dataRows, opts);
+      }
+      return window.XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+    };
 
     // 1. Unified Sheet
-    const unifiedData = [
-      ["No", "구분", "발생/작업일자", "완료/확인일자", "관측소명", "관측소코드", "규칙코드/작업유형", "명칭/과업명", "추정원인/교체장비", "조치내용 요약", "조치주체", "실제 조치자", "상태", "지속일수", "상세내용"],
-      ...rows.map((r, i) => [
+    const unifiedHeaders = ["No", "구분", "발생/작업일자", "완료/확인일자", "관측소명", "관측소코드", "규칙코드/작업유형", "명칭/과업명", "추정원인/교체장비", "조치내용 요약", "조치주체", "실제 조치자", "상태", "지속일수", "상세내용"];
+    const unifiedRows = rows.map((r, i) => [
+      i + 1,
+      r.sourceLabel || (r.source === "MONITORING" ? "모니터링 조치" : "현장 유지관리"),
+      r.date || "",
+      r.subDate || "",
+      r.station_name || meta.name || "",
+      r.station_code || meta.code || "",
+      r.code || "",
+      r.title || "",
+      r.cause_or_part || "",
+      r.action_summary || "",
+      r.actor_category || "",
+      r.worker || "",
+      r.status || "",
+      r.duration_days !== null && r.duration_days !== undefined ? r.duration_days : "",
+      r.detail || ""
+    ]);
+    const wsUnified = makeSheet(
+      `📍 [${stationName}] 모니터링·유지관리 통합 타임라인`,
+      `총 ${unifiedRows.length}건 | 기준일: ${todayIso}`,
+      unifiedHeaders,
+      unifiedRows,
+      { headerBg: "1E3A8A", aligns: ["center", "center", "center", "center", "left", "center", "center", "left", "left", "left", "center", "center", "center", "center", "left"], statusCols: [1, 12] }
+    );
+    window.XLSX.utils.book_append_sheet(wb, wsUnified, "1.지점_통합타임라인");
+
+    // 2. Monitoring Sheet
+    const monRows = rows.filter(r => r.source === "MONITORING");
+    if (monRows.length > 0) {
+      const monHeaders = ["No", "발생일자", "확인일자", "종료일자", "오류코드", "오류명칭", "현상", "추정원인", "조치요청내용", "조치구분", "실제 조치자", "상태", "지속일수", "비고"];
+      const monDataRows = monRows.map((r, i) => [
         i + 1,
-        r.sourceLabel || (r.source === "MONITORING" ? "모니터링 조치" : "현장 유지관리"),
         r.date || "",
         r.subDate || "",
-        r.station_name || meta.name || "",
-        r.station_code || meta.code || "",
+        r.is_unresolved ? "미종료" : (r.subDate || ""),
         r.code || "",
         r.title || "",
+        r.phenomenon || "",
         r.cause_or_part || "",
         r.action_summary || "",
         r.actor_category || "",
@@ -790,61 +825,46 @@ class MonitorManager {
         r.status || "",
         r.duration_days !== null && r.duration_days !== undefined ? r.duration_days : "",
         r.detail || ""
-      ])
-    ];
-    const wsUnified = window.XLSX.utils.aoa_to_sheet(unifiedData);
-    window.XLSX.utils.book_append_sheet(wb, wsUnified, "1.지점_통합타임라인");
-
-    // 2. Monitoring Sheet
-    const monRows = rows.filter(r => r.source === "MONITORING");
-    if (monRows.length > 0) {
-      const monData = [
-        ["No", "발생일자", "확인일자", "종료일자", "오류코드", "오류명칭", "현상", "추정원인", "조치요청내용", "조치구분", "실제 조치자", "상태", "지속일수", "비고"],
-        ...monRows.map((r, i) => [
-          i + 1,
-          r.date || "",
-          r.subDate || "",
-          r.is_unresolved ? "미종료" : (r.subDate || ""),
-          r.code || "",
-          r.title || "",
-          r.phenomenon || "",
-          r.cause_or_part || "",
-          r.action_summary || "",
-          r.actor_category || "",
-          r.worker || "",
-          r.status || "",
-          r.duration_days !== null && r.duration_days !== undefined ? r.duration_days : "",
-          r.detail || ""
-        ])
-      ];
-      const wsMon = window.XLSX.utils.aoa_to_sheet(monData);
+      ]);
+      const wsMon = makeSheet(
+        `🛰️ [${stationName}] 모니터링 조치·오류 이력`,
+        `총 ${monDataRows.length}건 | 기준일: ${todayIso}`,
+        monHeaders,
+        monDataRows,
+        { headerBg: "1D4ED8", aligns: ["center", "center", "center", "center", "center", "left", "left", "left", "left", "center", "center", "center", "center", "left"], statusCols: [3, 11] }
+      );
       window.XLSX.utils.book_append_sheet(wb, wsMon, "2.모니터링_오류대장");
     }
 
     // 3. Maintenance Sheet
     const maintRows = rows.filter(r => r.source === "MAINTENANCE");
     if (maintRows.length > 0) {
-      const maintData = [
-        ["No", "작업일자", "작업유형", "작업제목", "교체장비/부품", "작업내용 요약", "작업자/업체", "결과상태", "상세내역"],
-        ...maintRows.map((r, i) => [
-          i + 1,
-          r.date || "",
-          r.code || "",
-          r.title || "",
-          r.cause_or_part || "",
-          r.action_summary || "",
-          r.worker || r.actor_category || "",
-          r.status || "",
-          r.detail || ""
-        ])
-      ];
-      const wsMaint = window.XLSX.utils.aoa_to_sheet(maintData);
+      const maintHeaders = ["No", "작업일자", "작업유형", "작업제목", "교체장비/부품", "작업내용 요약", "작업자/업체", "결과상태", "상세내역"];
+      const maintDataRows = maintRows.map((r, i) => [
+        i + 1,
+        r.date || "",
+        r.code || "",
+        r.title || "",
+        r.cause_or_part || "",
+        r.action_summary || "",
+        r.worker || r.actor_category || "",
+        r.status || "",
+        r.detail || ""
+      ]);
+      const wsMaint = makeSheet(
+        `🛠️ [${stationName}] 현장 유지관리 및 장비교체 이력`,
+        `총 ${maintDataRows.length}건 | 기준일: ${todayIso}`,
+        maintHeaders,
+        maintDataRows,
+        { headerBg: "5B21B6", aligns: ["center", "center", "center", "left", "left", "left", "center", "center", "left"], statusCols: [7] }
+      );
       window.XLSX.utils.book_append_sheet(wb, wsMaint, "3.현장유지관리_장비교체");
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const todayStr = todayIso.replace(/-/g, "");
     const fileName = `${stationName}_모니터링_유지관리_통합이력_${todayStr}.xlsx`;
     window.XLSX.writeFile(wb, fileName);
+    if (window.app) window.app.showToast(`📥 [${stationName}] 서식 적용 통합이력 엑셀이 다운로드되었습니다.`, "success");
   }
 
   openQuickActionRegister(stationId, stationName, stCode, ruleId, problem, detail, count) {

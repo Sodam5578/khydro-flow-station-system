@@ -107,7 +107,11 @@ class ApiClient {
 
     if (masterPackEl) masterPackEl.style.display = canDownloadMasterPack ? "flex" : "none";
     if (userNoticeEl) userNoticeEl.style.display = isSuperAdmin ? "none" : "block";
-    if (excelImportEl) excelImportEl.style.display = isSuperAdmin ? "block" : "none";
+    // Keep the 6-section Excel hub grid visible for all users (downloads), hide only admin upload buttons for non-admins
+    if (excelImportEl) excelImportEl.style.display = "grid";
+    document.querySelectorAll(".admin-excel-upload-btn").forEach(btn => {
+      btn.style.display = isSuperAdmin ? "inline-flex" : "none";
+    });
     if (stationsExcelImportBtn) stationsExcelImportBtn.style.display = isSuperAdmin ? "inline-flex" : "none";
     if (detailDeleteBtn) detailDeleteBtn.style.display = isSuperAdmin ? "inline-flex" : "none";
     if (jsonRestoreEl) jsonRestoreEl.style.display = isSuperAdmin ? "block" : "none";
@@ -285,6 +289,47 @@ class ApiClient {
       method: "POST",
       headers: this.getHeaders(),
       body: JSON.stringify({ records })
+    });
+    return await res.json();
+  }
+
+  async batchUpsertMonitoringLogs(records) {
+    const res = await fetch(`${this.baseUrl}/monitoring-logs/batch`, {
+      method: "POST",
+      headers: this.getHeaders(),
+      body: JSON.stringify({ records })
+    });
+    return await res.json();
+  }
+
+  // REST API: Annual Maintenance Year Plans (Multi-Year Generic Tasks)
+  async getMaintenanceYears() {
+    const res = await fetch(`${this.baseUrl}/maintenance-years`, { headers: this.getHeaders() });
+    return await res.json();
+  }
+
+  async createMaintenanceYear(payload) {
+    const res = await fetch(`${this.baseUrl}/maintenance-years`, {
+      method: "POST",
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async updateMaintenanceYear(year, payload) {
+    const res = await fetch(`${this.baseUrl}/maintenance-years/${year}`, {
+      method: "PUT",
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async deleteMaintenanceYear(year) {
+    const res = await fetch(`${this.baseUrl}/maintenance-years/${year}`, {
+      method: "DELETE",
+      headers: this.getHeaders()
     });
     return await res.json();
   }

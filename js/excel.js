@@ -30,8 +30,19 @@ class ExcelManager {
       },
       subBanner: {
         fill: { fgColor: { rgb: "1E293B" } },
-        font: { name: this.defaultFont, sz: 9.5, italic: true, color: { rgb: "94A3B8" } },
+        font: { name: this.defaultFont, sz: 9.5, italic: true, color: { rgb: "CBD5E1" } },
         alignment: { horizontal: "left", vertical: "center", indent: 1 }
+      },
+      guideBanner: {
+        fill: { fgColor: { rgb: "FEF9C3" } },
+        font: { name: this.defaultFont, sz: 9, bold: true, color: { rgb: "854D0E" } },
+        alignment: { horizontal: "left", vertical: "center", indent: 1 },
+        border: {
+          top: { style: "thin", color: { rgb: "FDE047" } },
+          bottom: { style: "thin", color: { rgb: "FACC15" } },
+          left: { style: "thin", color: { rgb: "FDE047" } },
+          right: { style: "thin", color: { rgb: "FDE047" } }
+        }
       },
       header: {
         fill: { fgColor: { rgb: headerBg } },
@@ -39,6 +50,18 @@ class ExcelManager {
         alignment: { horizontal: "center", vertical: "center", wrapText: true },
         border: headerBorder
       },
+      makeHeader: (bgHex) => ({
+        fill: { fgColor: { rgb: bgHex || headerBg } },
+        font: { name: this.defaultFont, sz: 10, bold: true, color: { rgb: "FFFFFF" } },
+        alignment: { horizontal: "center", vertical: "center", wrapText: true },
+        border: headerBorder
+      }),
+      makeTintedCell: (bgHex, align = "left", bold = false, textHex = "334155") => ({
+        fill: { fgColor: { rgb: bgHex } },
+        font: { name: this.defaultFont, sz: 9.5, bold, color: { rgb: textHex } },
+        alignment: { horizontal: align, vertical: "center", wrapText: true },
+        border: borderAll
+      }),
       cellLeft: {
         font: { name: this.defaultFont, sz: 9.5, color: { rgb: "1E293B" } },
         alignment: { horizontal: "left", vertical: "center" },
@@ -138,15 +161,29 @@ class ExcelManager {
     const aligns = options.aligns || [];
     const numFmts = options.numFmts || [];
     const statusCols = options.statusCols || [];
+    const colHeaderBgs = options.colHeaderBgs || {}; // { colIdx: "HEX" }
+    const colTints = options.colTints || {};         // { colIdx: "HEX" } for locked/key or highlighted columns
+    const guideText = options.guideText || "";
 
     const aoa = [];
     let startRowIdx = 0;
+    let guideRowIdx = -1;
 
     if (title) {
       aoa.push([title]);
       aoa.push([subtitle || `기준일시: ${new Date().toLocaleString("ko-KR")} | 한국수자원조사기술원 HydroHub (자동유량측정시설 통합관리시스템)`]);
-      aoa.push([]); // blank spacing row
-      startRowIdx = 3;
+      if (guideText) {
+        guideRowIdx = 2;
+        aoa.push([guideText]);
+        startRowIdx = 3;
+      } else {
+        aoa.push([]); // blank spacing row
+        startRowIdx = 3;
+      }
+    } else if (guideText) {
+      guideRowIdx = 0;
+      aoa.push([guideText]);
+      startRowIdx = 1;
     }
 
     const headerRowIdx = startRowIdx;
@@ -167,29 +204,54 @@ class ExcelManager {
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
 
-    // Merges for title banner
+    // Merges for title/subtitle/guide banners
+    const merges = [];
     if (title) {
-      ws["!merges"] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } },
-        { s: { r: 1, c: 0 }, e: { r: 1, c: headers.length - 1 } }
-      ];
+      merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } });
+      merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: headers.length - 1 } });
+    }
+    if (guideRowIdx >= 0) {
+      merges.push({ s: { r: guideRowIdx, c: 0 }, e: { r: guideRowIdx, c: headers.length - 1 } });
+    }
+    if (merges.length > 0) ws["!merges"] = merges;
+
+    // AutoFilter on header row (improves Excel usability immediately)
+    if (headers.length > 0 && sanitizedRows.length > 0) {
+      const startRef = XLSX.utils.encode_cell({ r: headerRowIdx, c: 0 });
+      const endRef = XLSX.utils.encode_cell({ r: headerRowIdx + sanitizedRows.length, c: headers.length - 1 });
+      ws["!autofilter"] = { ref: `${startRef}:${endRef}` };
     }
 
     // Set Row Heights
     const rowHeights = [];
     if (title) {
       rowHeights.push({ hpt: 30 }); // Title
-      rowHeights.push({ hpt: 18 }); // Subtitle
-      rowHeights.push({ hpt: 8 });  // Gap
+      rowHeights.push({ hpt: 19 }); // Subtitle
+      rowHeights.push({ hpt: guideRowIdx >= 0 ? 22 : 8 }); // Guide or Gap
+    } else if (guideRowIdx >= 0) {
+      rowHeights.push({ hpt: 22 });
     }
-    rowHeights.push({ hpt: 26 }); // Header
+    rowHeights.push({ hpt: 28 }); // Header
     for (let i = 0; i < sanitizedRows.length; i++) {
-      rowHeights.push({ hpt: 20 }); // Data rows
+      rowHeights.push({ hpt: 21 }); // Data rows
     }
     ws["!rows"] = rowHeights;
 
     // Set Column Widths
-    ws["!cols"] = this.calculateColWidths(headers, sanitizedRows);
+    ws["!cols"] = options.colWidths || this.calculateColWidths(headers, sanitizedRows);
+
+    // Pre-build per-column header styles & tint styles for performance
+    const colHeaderStyleCache = {};
+    const colTintStyleCache = {};
+    for (let c = 0; c < headers.length; c++) {
+      if (colHeaderBgs[c]) {
+        colHeaderStyleCache[c] = styles.makeHeader(colHeaderBgs[c]);
+      }
+      if (colTints[c]) {
+        const align = aligns[c] || "left";
+        colTintStyleCache[c] = styles.makeTintedCell(colTints[c], align, false, "334155");
+      }
+    }
 
     // Apply Cell Styles
     const totalCols = headers.length;
@@ -199,7 +261,7 @@ class ExcelManager {
       for (let c = 0; c < totalCols; c++) {
         const cellRef = XLSX.utils.encode_cell({ r, c });
         if (!ws[cellRef]) {
-          if (r >= headerRowIdx) {
+          if (r >= headerRowIdx || r === guideRowIdx) {
             ws[cellRef] = { t: "s", v: "" };
           } else {
             continue;
@@ -210,10 +272,12 @@ class ExcelManager {
           ws[cellRef].s = styles.titleBanner;
         } else if (title && r === 1) {
           ws[cellRef].s = styles.subBanner;
+        } else if (r === guideRowIdx) {
+          ws[cellRef].s = styles.guideBanner;
         } else if (title && r === 2) {
           // spacing
         } else if (r === headerRowIdx) {
-          ws[cellRef].s = styles.header;
+          ws[cellRef].s = colHeaderStyleCache[c] || styles.header;
         } else {
           // Data Row
           const isZebra = (r - headerRowIdx) % 2 === 0;
@@ -225,25 +289,27 @@ class ExcelManager {
 
           // Check Status Column Highlights
           if (statusCols.includes(c)) {
-            if (["-", "", "단독", "대상외", "미운영/대상외"].includes(strVal)) {
+            if (["-", "", "단독", "대상외", "미운영/대상외", "비대상"].includes(strVal)) {
               appliedStyle = null;
-            } else if (["완료", "정상운영", "설치완료", "설치", "대상지점", "검정완료", "○", "O", "y", "Y", "적합"].includes(strVal)) {
+            } else if (["완료", "종료", "정상운영", "운영중", "설치완료", "설치", "대상지점", "검정완료", "유효", "이내", "정상", "○", "O", "y", "Y", "적합"].includes(strVal)) {
               appliedStyle = styles.statusGreen;
-            } else if (["대기", "진행중", "미설치", "대기중", "시험·검정중", "추진중", "검정대기", "대기·예정"].includes(strVal)) {
+            } else if (["대기", "진행중", "조치중", "점검중", "미설치", "대기중", "시험·검정중", "추진중", "검정대기", "대기·예정", "예비품", "수리중", "금년만료(검정필요)", "보통"].includes(strVal)) {
               appliedStyle = styles.statusAmber;
-            } else if (["미운영", "추가조치필요", "경계", "부적합", "장애", "취소"].includes(strVal)) {
+            } else if (["미운영", "추가조치필요", "경계", "부적합", "장애", "취소", "미종료", "조치요청", "검정만료", "초과", "불용/폐기", "높음", "긴급"].includes(strVal) || strVal.includes("미종료")) {
               appliedStyle = styles.statusRed;
-            } else if (strVal.includes("기술원") || strVal === "무선") {
+            } else if (strVal.includes("기술원") || strVal === "무선" || strVal.includes("모니터링")) {
               appliedStyle = styles.statusBlue;
             } else if (strVal.includes("리버앤씨") || strVal.includes("RNS")) {
               appliedStyle = styles.statusAmber;
-            } else if (["EWSV", "ADVM", "DUAL", "이중화"].includes(strVal)) {
+            } else if (["EWSV", "ADVM", "DUAL", "이중화"].includes(strVal) || strVal.includes("유지관리")) {
               appliedStyle = styles.statusPurple;
             }
           }
 
           if (!appliedStyle) {
-            if (align === "center") appliedStyle = isZebra ? styles.cellZebraCenter : styles.cellCenter;
+            if (colTintStyleCache[c]) {
+              appliedStyle = colTintStyleCache[c];
+            } else if (align === "center") appliedStyle = isZebra ? styles.cellZebraCenter : styles.cellCenter;
             else if (align === "right") appliedStyle = isZebra ? styles.cellZebraRight : styles.cellRight;
             else appliedStyle = isZebra ? styles.cellZebraLeft : styles.cellLeft;
           }
@@ -713,12 +779,21 @@ class ExcelManager {
     const { headers, rows, aligns, statusCols } = this.buildStationMasterSheetData(dataList);
 
     const wb = XLSX.utils.book_new();
+    const colHeaderBgs = { 0: "475569", 4: "475569", 21: "047857", 22: "047857", 23: "047857", 24: "047857", 25: "047857", 26: "6B21A8", 27: "6B21A8", 28: "B45309", 31: "0369A1", 32: "0369A1", 33: "0369A1" };
+    const colTints = { 0: "F1F5F9", 4: "F1F5F9" };
     const ws = this.buildStyledSheet(
       "🌊 한국수자원조사기술원 전국 자동유량관측시설 기본정보 현황",
       `${onlyFiltered ? `[필터 적용 조회결과: ${dataList.length}개소]` : `[전국 ${dataList.length}개소 전체]`} | 기준일: ${today}`,
       headers,
       rows,
-      { headerBg: "1E3A8A", aligns, statusCols }
+      {
+        headerBg: "1E3A8A",
+        aligns,
+        statusCols,
+        colHeaderBgs,
+        colTints,
+        guideText: "📌 [양식 안내] 회색 헤더(연번·지점코드)는 매칭 식별키입니다. 내용 수정 후 [섹션 1: 관측시설 기본정보] 밀어넣기에 업로드하세요."
+      }
     );
 
     XLSX.utils.book_append_sheet(wb, ws, "관측시설_기본정보");
@@ -732,48 +807,45 @@ class ExcelManager {
     return this.exportStationsMaster(onlyFiltered);
   }
 
-  // B. 2026년 유지관리 18개 과업 현황 엑셀 (.xlsx)
-  exportMaintenanceChecklist() {
+  // B. 연도별 유지관리 과업 현황 엑셀 (.xlsx) - Dynamic Multi-Year Tasks
+  exportMaintenanceChecklist(targetYear = null) {
     const stations = window.dataManager.getAll();
     const today = new Date().toISOString().slice(0, 10);
     const todayFormatted = today.replace(/-/g, "");
+    const year = Number(targetYear || window.maintenanceManager?.selectedYear || 2026);
+    const yearCfg = window.maintenanceManager?.getYearConfig ? window.maintenanceManager.getYearConfig(year) : null;
+    const taskDefs = (yearCfg && Array.isArray(yearCfg.taskDefinitions) && yearCfg.taskDefinitions.length > 0)
+      ? yearCfg.taskDefinitions
+      : (window.maintenanceManager?.default2026Tasks || []);
 
     const headers = [
       "연번", "권역", "하천명", "관측소명", "지점코드", "과업건수", "완료건수", "추진율(%)",
-      "자동복구누전차단기", "배터리교체", "태양광판넬", "소화기(RNS)", "소화기(기술원)",
-      "DP컨버터", "Win11업그레이드", "로거(Logger)", "샌더(Sender)", "리모트뷰박스",
-      "유속계이중화", "수위계점검", "풍향풍속계", "시설현황판", "점용표지(낙동)", "점용표지(영산)",
-      "CCTV유선", "CCTV신규", "NVR설치"
-    ];
-
-    const taskKeys = [
-      "circuitBreaker", "battery", "solarPanel", "extinguisherRns", "extinguisherKihs",
-      "dpConverter", "osUpgrade", "logger", "sender", "rvBox",
-      "dualGaugeSync", "waterLevel", "anemometer", "statusBoard", "signNakdong", "signYeongsan",
-      "cctvWired", "cctvNew", "nvr"
+      ...taskDefs.map(t => t.name)
     ];
 
     const rows = stations.map(st => {
-      const m = st.maintenance || {};
-      const tasks = m.tasks || {};
-      const completed = m.completedTasks || {};
+      const ym = window.maintenanceManager?.getStationYearMaint
+        ? window.maintenanceManager.getStationYearMaint(st, year)
+        : { tasks: st.maintenance?.tasks || {}, completedTasks: st.maintenance?.completedTasks || {} };
+      const tasks = ym.tasks || {};
+      const completed = ym.completedTasks || {};
 
       let totalTasks = 0;
       let completedTasks = 0;
 
-      const taskStatuses = taskKeys.map(k => {
-        const req = tasks[k];
+      const taskStatuses = taskDefs.map(t => {
+        const req = tasks[t.key];
         const isTarget = (typeof req === "boolean" && req) || (typeof req === "string" && req !== "");
         if (isTarget) {
           totalTasks++;
-          const isDone = completed[k]?.completed;
+          const isDone = completed[t.key]?.completed;
           if (isDone) completedTasks++;
           return isDone ? "완료" : "대기";
         }
         return "-";
       });
 
-      const rate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 100;
+      const rate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
       return [
         st.seq || st.id,
@@ -783,27 +855,36 @@ class ExcelManager {
         st.code || "",
         totalTasks,
         completedTasks,
-        `${rate}%`,
+        totalTasks > 0 ? `${rate}%` : "-",
         ...taskStatuses
       ];
     });
 
-    const aligns = ["center", "center", "center", "left", "center", "center", "center", "center", ...taskKeys.map(() => "center")];
-    const statusCols = [7, ...taskKeys.map((_, i) => 8 + i)];
+    const aligns = ["center", "center", "center", "left", "center", "center", "center", "center", ...taskDefs.map(() => "center")];
+    const statusCols = [7, ...taskDefs.map((_, i) => 8 + i)];
 
     const wb = XLSX.utils.book_new();
+    const colHeaderBgs = { 0: "475569", 1: "475569", 2: "475569", 3: "1E3A8A", 4: "475569", 5: "334155", 6: "334155", 7: "334155" };
+    const colTints = { 0: "F1F5F9", 4: "F1F5F9", 5: "F8FAFC", 6: "F8FAFC" };
     const ws = this.buildStyledSheet(
-      "🛠️ 2026년 자동유량관측시설 유지관리 과업 총괄 관리대장",
-      `18종 유지관리 과업 대상 지정 및 현장 조치 진행률 현황 | 기준일: ${today}`,
+      `🛠️ ${year}년 자동유량관측시설 유지관리 과업 총괄 관리대장`,
+      `${year}년 ${taskDefs.length}종 유지관리 과업 대상 지정 및 현장 조치 진행률 현황 | 기준일: ${today}`,
       headers,
       rows,
-      { headerBg: "047857", aligns, statusCols }
+      {
+        headerBg: "047857",
+        aligns,
+        statusCols,
+        colHeaderBgs,
+        colTints,
+        guideText: `📌 [양식 안내 · ${year}년] 초록색 헤더의 과업 셀에 '완료' / '대기' / '-' 를 입력한 뒤 [섹션 3: 연도별 과업 밀어넣기]에 업로드하면 ${year}년 데이터로 자동 반영됩니다.`
+      }
     );
 
-    XLSX.utils.book_append_sheet(wb, ws, "2026_유지관리과업총괄");
-    const fileName = `2026년_유지관리_과업총괄현황_${todayFormatted}.xlsx`;
+    XLSX.utils.book_append_sheet(wb, ws, `${year}_유지관리과업총괄`);
+    const fileName = `${year}년_유지관리_과업총괄현황_${todayFormatted}.xlsx`;
     XLSX.writeFile(wb, fileName);
-    window.app.showToast(`[${fileName}] 엑셀 파일이 다운로드되었습니다.`, "success");
+    window.app.showToast(`[${fileName}] ${year}년 유지관리 과업(${taskDefs.length}종) 엑셀이 다운로드되었습니다.`, "success");
   }
 
   // C. 누적 유지관리 조치 이력 대장 엑셀 (.xlsx)
@@ -829,12 +910,13 @@ class ExcelManager {
     const todayFormatted = today.replace(/-/g, "");
 
     const headers = [
-      "순번", "문제발생(인지)일", "조치완료(작업)일", "관측소명", "조치구분",
+      "이력ID(수정불가)", "순번", "문제발생(인지)일", "조치완료(작업)일", "관측소명", "조치구분",
       "과업분류", "원인분류", "대상장비 및 부품", "세부조치방식", "조치 내용 및 결과", "수행주체", "작업자/담당자",
       "조치상태", "소요비용(원)", "특이사항 및 비고", "등록자"
     ];
 
     const rows = list.map((h, idx) => [
+      h.id || "",
       idx + 1,
       h.issue_date || h.action_date || "-",
       h.action_date || "-",
@@ -854,13 +936,15 @@ class ExcelManager {
     ]);
 
     const aligns = [
-      "center", "center", "center", "left", "center",
+      "center", "center", "center", "center", "left", "center",
       "center", "center", "left", "left", "left", "center", "center",
       "center", "right", "left", "left"
     ];
     const numFmts = [];
-    numFmts[13] = "₩#,##0";
-    const statusCols = [4, 10, 12];
+    numFmts[14] = "₩#,##0";
+    const statusCols = [5, 11, 13];
+    const colHeaderBgs = { 0: "475569", 1: "475569", 16: "475569" };
+    const colTints = { 0: "F1F5F9" };
 
     const wb = XLSX.utils.book_new();
     const ws = this.buildStyledSheet(
@@ -868,7 +952,15 @@ class ExcelManager {
       `현장 점검, 긴급보수, 부품교체, 정비 등 누적 조치 실적 (총 ${list.length}건) | 기준일: ${today}`,
       headers,
       rows,
-      { headerBg: "1E40AF", aligns, numFmts, statusCols }
+      {
+        headerBg: "1E40AF",
+        aligns,
+        numFmts,
+        statusCols,
+        colHeaderBgs,
+        colTints,
+        guideText: "📌 [양식 안내] 기존 행 수정 시 '이력ID(수정불가)'를 유지하고, 신규 추가 시 빈칸으로 두세요. [섹션 4: 유지관리 조치이력]에 업로드하면 중복 없이 반영됩니다."
+      }
     );
 
     XLSX.utils.book_append_sheet(wb, ws, "유지관리_조치이력대장");
@@ -1006,12 +1098,21 @@ class ExcelManager {
     const statusCols = [7];
 
     const wb = XLSX.utils.book_new();
+    const colHeaderBgs = { 0: "475569", 1: "475569", 2: "475569", 3: "1E3A8A", 4: "475569", 5: "475569", 6: "475569" };
+    const colTints = { 0: "F1F5F9", 4: "F1F5F9" };
     const ws = this.buildStyledSheet(
       "🎯 2026년 유속계 정기 정도검정 추진 현황 대장",
       `검정 대상 ${calibStations.length}개소 (총 ${totalCalibUnits}대 유속계) 시험·검정 및 교정 결과 | 기준일: ${today}`,
       headers,
       rows,
-      { headerBg: "6B21A8", aligns, statusCols }
+      {
+        headerBg: "6B21A8",
+        aligns,
+        statusCols,
+        colHeaderBgs,
+        colTints,
+        guideText: "📌 [양식 안내] 보라색 헤더(검정 진행상태·완료일자·성적서 번호·특이사항)를 수정 후 [섹션 3: 유속계 정도검정] 밀어넣기에 업로드하세요."
+      }
     );
 
     XLSX.utils.book_append_sheet(wb, ws, "2026_유속계정도검정");
@@ -1322,13 +1423,45 @@ class ExcelManager {
 
   // =========================================================================
   // =========================================================================
-  // 5. EXCEL UPLOAD & DATA PUSH ENGINE (Admin Only)
+  // 5. EXCEL UPLOAD & DATA PUSH ENGINE (Admin Only - Section-Aware)
   // =========================================================================
   triggerExcelUpload() {
+    return this.triggerSectionUpload("auto");
+  }
+
+  triggerSectionUpload(sectionType = "auto") {
     if (window.apiClient && window.apiClient.user?.role !== "admin") {
       alert("엑셀 파일 업로드 및 데이터 일괄 밀어넣기(반영)는 최고 관리자(admin)만 가능합니다.");
       return;
     }
+
+    // Delegate specialized sections that have their own dedicated preview/modal pipelines
+    if (sectionType === "station_assignments") {
+      const assignInput = document.getElementById("st-assign-excel-file-input");
+      if (assignInput) {
+        assignInput.value = "";
+        assignInput.click();
+        return;
+      }
+    }
+
+    if (sectionType === "equipment") {
+      // Switch to Equipment -> Bulk Upload tab or directly trigger its file input + jump to preview
+      if (window.app && window.equipmentManager) {
+        window.app.switchTab("equipment");
+        window.equipmentManager.switchTab("bulkupload");
+        setTimeout(() => {
+          const eqInput = document.getElementById("eq-bulk-file-input");
+          if (eqInput) {
+            eqInput.value = "";
+            eqInput.click();
+          }
+        }, 150);
+        return;
+      }
+    }
+
+    this.pendingUploadSection = sectionType || "auto";
     const input = document.getElementById("excel-file-input");
     if (input) {
       input.value = ""; // reset file input
@@ -1336,29 +1469,36 @@ class ExcelManager {
     }
   }
 
-  // Smart Parser: Extracts structured row objects by detecting actual header row (ignoring title banners)
+  // Smart Parser: Extracts structured row objects by detecting actual header row (ignoring title/guide banners)
   parseSheetToObjects(worksheet) {
     const rawAoa = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
     if (!rawAoa || rawAoa.length === 0) return [];
 
     let headerRowIdx = -1;
-    for (let r = 0; r < Math.min(10, rawAoa.length); r++) {
+    for (let r = 0; r < Math.min(12, rawAoa.length); r++) {
       const row = rawAoa[r];
       if (Array.isArray(row)) {
+        const nonEmptyCount = row.filter(c => String(c || "").trim() !== "").length;
+        if (nonEmptyCount < 3) continue; // Skip merged 1-cell title/subtitle/guide banner rows
         const rowStr = row.map(c => String(c || "")).join(" ");
         if (
-          rowStr.includes("연번") || 
-          rowStr.includes("관할권역") || 
-          rowStr.includes("관할명") || 
-          rowStr.includes("하천명") || 
-          rowStr.includes("관측소명") || 
-          rowStr.includes("지점명") || 
-          rowStr.includes("과업건수") || 
-          rowStr.includes("자동복구누전차단기") || 
-          rowStr.includes("문제발생") || 
-          rowStr.includes("조치구분") || 
+          rowStr.includes("연번") ||
+          rowStr.includes("관할권역") ||
+          rowStr.includes("관할명") ||
+          rowStr.includes("하천명") ||
+          rowStr.includes("관측소명") ||
+          rowStr.includes("지점명") ||
+          rowStr.includes("과업건수") ||
+          rowStr.includes("자동복구누전차단기") ||
+          rowStr.includes("문제발생") ||
+          rowStr.includes("조치구분") ||
           rowStr.includes("검정 진행상태") ||
-          rowStr.includes("검정대상")
+          rowStr.includes("검정대상") ||
+          rowStr.includes("장비ID") ||
+          rowStr.includes("이력ID") ||
+          rowStr.includes("최초발생일") ||
+          rowStr.includes("표준 오류명") ||
+          rowStr.includes("HydroMonitor")
         ) {
           headerRowIdx = r;
           break;
@@ -1402,12 +1542,26 @@ class ExcelManager {
     return null;
   }
 
-  // Main Excel Import Controller (Supports Multi-Sheet Master Pack & Individual Sheets)
-  importExcel(file) {
+  // Main Excel Import Controller (Supports Strict Section Mode & Multi-Sheet Master Pack)
+  importExcel(file, explicitSection = null) {
     if (window.apiClient && window.apiClient.user?.role !== "admin") {
       alert("데이터 업로드 및 갱신은 최고 관리자(admin) 계정만 실행할 수 있습니다.");
       return;
     }
+
+    const targetSection = explicitSection || this.pendingUploadSection || "auto";
+    this.pendingUploadSection = "auto"; // reset for next upload
+
+    const sectionLabels = {
+      auto: "통합 자동 판별 (마스터팩/개별양식)",
+      stations: "섹션 1 · 관측시설 기본정보 (223개소)",
+      maintenance_tasks: "섹션 3 · 2026 유지관리 18개 과업 현황표",
+      calibration: "섹션 3 · 2026 유속계 정도검정 대장",
+      maintenance_history: "섹션 4 · 유지관리 누적 조치이력 대장",
+      monitoring_logs: "섹션 4 · 모니터링 조치·오류관리대장"
+    };
+
+    const allow = (sec) => targetSection === "auto" || targetSection === sec;
 
     const reader = new FileReader();
     reader.onload = async (e) => {
@@ -1453,6 +1607,7 @@ class ExcelManager {
         let updatedTasksCount = 0;
         let updatedCalibCount = 0;
         let newHistoryRecords = [];
+        let monitoringLogRecords = [];
 
         // Task Column mapping for 18 maintenance items
         const taskColumnMap = {
@@ -1490,8 +1645,9 @@ class ExcelManager {
 
           const sampleKeys = Object.keys(rows[0] || {}).join(" ");
 
-          // 1. Check if Sheet represents Station Master Specs (System Export OR Status Excel)
+          // 1. Station Master Specs
           if (
+            allow("stations") &&
             (sampleKeys.includes("위치") || sampleKeys.includes("유속계 형식") || sampleKeys.includes("형식(유속계)") || sampleKeys.includes("국사형태")) &&
             !sampleKeys.includes("검정 진행상태") &&
             !sampleKeys.includes("자동복구누전차단기")
@@ -1746,8 +1902,61 @@ class ExcelManager {
             });
           }
 
-          // 2. Check if Sheet represents 18 Maintenance Tasks Checklist
-          else if (sampleKeys.includes("자동복구누전차단기") || sampleKeys.includes("Win11업그레이드") || sampleKeys.includes("과업건수")) {
+          // 2. Check if Sheet represents Annual Maintenance Tasks Checklist (Dynamic Year-Aware!)
+          else if (allow("maintenance_tasks") && (sampleKeys.includes("과업건수") || sampleKeys.includes("자동복구") || sampleKeys.includes("Win11업그레이드") || sampleKeys.includes("추진율(%)"))) {
+            // Detect year from sheet name (e.g. "2027_유지관리과업총괄") or fallback to currently selected year
+            const yrMatch = String(sheetName || "").match(/(20\d{2})/);
+            const targetYr = yrMatch ? parseInt(yrMatch[1], 10) : Number(window.maintenanceManager?.selectedYear || 2026);
+            const yrKey = String(targetYr);
+
+            // Build dynamic column map from that year's taskDefinitions + legacy aliases
+            const dynamicTaskColMap = {
+              "자동복구누전차단기": "breaker",
+              "자동복구 누전차단기": "breaker",
+              "배터리교체": "battery",
+              "노후 배터리 교체": "battery",
+              "태양광판넬": "solar",
+              "태양광 설비 정비": "solar",
+              "소화기(RNS)": "extinguisherRNS",
+              "소화기 비치 (용역사)": "extinguisherRNS",
+              "소화기(기술원)": "extinguisherKIHS",
+              "소화기 비치 (기술원)": "extinguisherKIHS",
+              "DP컨버터": "dpConverter",
+              "DP컨버터 교체/설치": "dpConverter",
+              "Win11업그레이드": "osUpgrade",
+              "OS 업그레이드": "osUpgrade",
+              "로거(Logger)": "logger",
+              "Logger(로거) 교체": "logger",
+              "샌더(Sender)": "sender",
+              "Sender(센더) 교체": "sender",
+              "리모트뷰박스": "rvBox",
+              "RV박스 정비/교체": "rvBox",
+              "유속계이중화": "dualGaugeUpdate",
+              "유속계(2대) 현행화": "dualGaugeUpdate",
+              "수위계점검": "waterLevelGauge",
+              "수위계 신설/정비": "waterLevelGauge",
+              "풍향풍속계": "anemometer",
+              "풍향풍속계 설치": "anemometer",
+              "시설현황판": "infoBoard",
+              "관측소 현황판 설치": "infoBoard",
+              "점용표지(낙동)": "signNakdong",
+              "점용표지판 (낙동강)": "signNakdong",
+              "점용표지(영산)": "signYeongsan",
+              "점용표지판 (영산강)": "signYeongsan",
+              "CCTV유선": "cctvWired",
+              "CCTV 유선 연결": "cctvWired",
+              "CCTV신규": "cctvNew",
+              "CCTV 신규 설치": "cctvNew",
+              "NVR설치": "nvr",
+              "NVR(녹화기) 설치": "nvr"
+            };
+            const yrCfg = window.maintenanceManager?.getYearConfig ? window.maintenanceManager.getYearConfig(targetYr) : null;
+            if (yrCfg && Array.isArray(yrCfg.taskDefinitions)) {
+              yrCfg.taskDefinitions.forEach(td => {
+                if (td.name && td.key) dynamicTaskColMap[td.name] = td.key;
+              });
+            }
+
             rows.forEach((r, idx) => {
               const code = String(r["지점코드"] || "").trim();
               const name = String(r["관측소명"] || r["지점명"] || "").trim();
@@ -1761,30 +1970,41 @@ class ExcelManager {
               if (!st) return;
 
               if (!st.maintenance) st.maintenance = {};
-              if (!st.maintenance.tasks) st.maintenance.tasks = {};
-              if (!st.maintenance.completedTasks) st.maintenance.completedTasks = {};
+              if (!st.maintenance.yearly) st.maintenance.yearly = {};
+              if (!st.maintenance.yearly[yrKey]) {
+                st.maintenance.yearly[yrKey] = yrKey === "2026"
+                  ? { tasks: { ...(st.maintenance.tasks || {}) }, completedTasks: { ...(st.maintenance.completedTasks || {}) }, customTasks: [...(st.maintenance.customTasks || [])] }
+                  : { tasks: {}, completedTasks: {}, customTasks: [] };
+              }
+              const targetBucket = st.maintenance.yearly[yrKey];
 
-              Object.keys(taskColumnMap).forEach(colName => {
+              Object.keys(dynamicTaskColMap).forEach(colName => {
                 if (r[colName] !== undefined) {
-                  const taskKey = taskColumnMap[colName];
+                  const taskKey = dynamicTaskColMap[colName];
                   const val = String(r[colName]).trim();
 
                   if (val === "완료" || val === "○" || val === "O" || val === "Y" || val === "y") {
-                    st.maintenance.tasks[taskKey] = true;
-                    st.maintenance.completedTasks[taskKey] = {
+                    targetBucket.tasks[taskKey] = true;
+                    targetBucket.completedTasks[taskKey] = {
                       completed: true,
                       completedDate: today,
                       user: "관리자 (엑셀반영)"
                     };
                   } else if (val === "대기" || val === "대기중" || val === "미완료" || val === "진행중") {
-                    st.maintenance.tasks[taskKey] = true;
-                    delete st.maintenance.completedTasks[taskKey];
+                    targetBucket.tasks[taskKey] = true;
+                    delete targetBucket.completedTasks[taskKey];
                   } else if (val === "-" || val === "미대상" || val === "") {
-                    st.maintenance.tasks[taskKey] = false;
-                    delete st.maintenance.completedTasks[taskKey];
+                    targetBucket.tasks[taskKey] = false;
+                    delete targetBucket.completedTasks[taskKey];
                   }
                 }
               });
+
+              // Mirror back to legacy top-level fields if 2026
+              if (yrKey === "2026") {
+                st.maintenance.tasks = { ...targetBucket.tasks };
+                st.maintenance.completedTasks = { ...targetBucket.completedTasks };
+              }
 
               st.maintenance.hasMaintData = true;
               touchedStationIds.add(st.id);
@@ -1793,7 +2013,7 @@ class ExcelManager {
           }
 
           // 3. Check if Sheet represents Flowmeter Calibration
-          else if (sampleKeys.includes("검정 진행상태") || sampleKeys.includes("검정 성적서 번호") || sampleKeys.includes("검정완료일자")) {
+          else if (allow("calibration") && (sampleKeys.includes("검정 진행상태") || sampleKeys.includes("검정 성적서 번호") || sampleKeys.includes("검정완료일자"))) {
             rows.forEach((r, idx) => {
               const code = String(r["지점코드"] || "").trim();
               const name = String(r["관측소명"] || r["지점명"] || "").trim();
@@ -1832,23 +2052,28 @@ class ExcelManager {
           }
 
           // 4. Check if Sheet represents Maintenance Action History Logs
-          else if (sampleKeys.includes("조치구분") || sampleKeys.includes("문제발생(인지)일") || sampleKeys.includes("조치 내용 및 결과") || sampleKeys.includes("소요비용")) {
+          else if (allow("maintenance_history") && (sampleKeys.includes("조치구분") || sampleKeys.includes("문제발생(인지)일") || sampleKeys.includes("조치 내용 및 결과") || sampleKeys.includes("소요비용"))) {
             rows.forEach(r => {
               const stName = String(r["관측소명"] || r["관측소명(지점명)"] || r["지점명"] || "").trim();
+              if (!stName) return;
               const st = stationMapByName.get(stName) || (stName ? currentStations.find(s => s.name && s.name.includes(stName)) : null);
               const stId = st ? st.id : (parseInt(r["지점코드"] || 0, 10) || 1);
 
               const costRaw = String(r["소요비용(원)"] || r["소요비용"] || "0").replace(/[^\d]/g, "");
               const cost = parseInt(costRaw, 10) || 0;
+              const recId = parseInt(r["이력ID(수정불가)"] || r["이력ID"] || r["ID"] || "", 10);
 
               const record = {
+                id: !isNaN(recId) && recId > 0 ? recId : undefined,
                 station_id: stId,
                 station_name: stName || (st ? st.name : "미지정"),
                 issue_date: String(r["문제발생(인지)일"] || r["문제발생일"] || r["등록일"] || today).trim(),
                 action_date: String(r["조치완료(작업)일"] || r["조치일"] || r["작업일자"] || today).trim(),
                 action_type: String(r["조치구분"] || r["조치유형"] || "정기점검").trim(),
                 category: String(r["과업분류"] || r["분류"] || "전원·안전").trim(),
+                cause_category: String(r["원인분류"] || "").trim(),
                 target_equipment: String(r["대상장비 및 부품"] || r["대상장비"] || "-").trim(),
+                action_method: String(r["세부조치방식"] || "").trim(),
                 description: String(r["조치 내용 및 결과"] || r["조치내용"] || "-").trim(),
                 actor_type: String(r["수행주체"] || "기술원(자체)").trim(),
                 worker_name: String(r["작업자/담당자"] || r["작업자"] || "-").trim(),
@@ -1861,58 +2086,120 @@ class ExcelManager {
               newHistoryRecords.push(record);
             });
           }
+
+          // 5. Check if Sheet represents Monitoring Error & Action Ledger
+          else if (allow("monitoring_logs") && (sampleKeys.includes("최초발생일") || sampleKeys.includes("HydroMonitor 규칙코드") || sampleKeys.includes("표준 오류명"))) {
+            rows.forEach(r => {
+              const stName = String(r["관측소명"] || r["지점명"] || "").trim();
+              const stCode = String(r["관측소코드"] || r["지점코드"] || "").trim();
+              if (!stName && !stCode) return;
+
+              const st = (stCode && stCode !== "-" ? stationMapByCode.get(stCode) : null) || stationMapByName.get(stName);
+              const recId = parseInt(r["이력ID(수정불가)"] || r["이력ID"] || r["ID"] || "", 10);
+              const rawTeam = String(r["담당팀"] || "").replace(/[^0-9]/g, "").trim();
+
+              monitoringLogRecords.push({
+                id: !isNaN(recId) && recId > 0 ? recId : undefined,
+                station_id: st ? st.id : null,
+                station_code: stCode || (st ? st.code : ""),
+                station_name: stName || (st ? st.name : ""),
+                region: String(r["수계(권역)"] || r["권역"] || (st ? st.region : "한강")).trim(),
+                install_method: String(r["측정방식"] || (st ? st.gaugeType : "EWSV")).trim(),
+                assigned_team: rawTeam || "",
+                assigned_manager: String(r["지점담당자"] || "").replace(/^-$/, "").trim(),
+                first_occur_date: String(r["최초발생일"] || today).trim(),
+                check_date: String(r["최근확인일"] || r["최초발생일"] || today).trim(),
+                end_date: String(r["종료일"] || "").replace(/^-$/, "").trim(),
+                error_status: String(r["진행상태"] || "조치요청").trim(),
+                discoverer: String(r["발견자(모니터링)"] || "미기록").trim(),
+                error_code: String(r["HydroMonitor 규칙코드"] || r["규칙코드"] || "EWSV-R01").trim(),
+                error_name: String(r["표준 오류명"] || r["오류명"] || "자료 미수신").trim(),
+                priority: String(r["우선순위"] || "높음").trim(),
+                cause_basis: String(r["추정 원인"] || "-").trim(),
+                action_actor_category: String(r["조치 배정 구분"] || "").trim(),
+                actual_worker: String(r["실제 조치자(수기)"] || r["실제 조치자"] || "").trim(),
+                action_request: String(r["조치 요청/수행 내용"] || "-").trim(),
+                memo: String(r["상세 비고 (조치내용 및 경과)"] || r["비고"] || "").trim()
+              });
+            });
+          }
         }
 
         // Summary Confirmation Modal
-        const summaryMsg = [
-          "📋 [엑셀 데이터 분석 및 반영 내역]",
-          updatedStationsCount > 0 ? `• 관측시설 상세 제원: ${updatedStationsCount}개소 감지/갱신` : null,
-          updatedTasksCount > 0 ? `• 2026 유지관리 18개 과업 현황: ${updatedTasksCount}개소 감지/갱신` : null,
-          updatedCalibCount > 0 ? `• 2026 유속계 정도검정 현황: ${updatedCalibCount}개소 감지/갱신` : null,
-          newHistoryRecords.length > 0 ? `• 유지관리 누적 조치 이력: ${newHistoryRecords.length}건 감지/추가` : null,
-          "",
-          "수정된 엑셀 파일의 내용을 시스템 데이터베이스에 일괄 밀어넣기(반영)하시겠습니까?"
-        ].filter(line => line !== null).join("\n");
-
-        if (updatedStationsCount === 0 && updatedTasksCount === 0 && updatedCalibCount === 0 && newHistoryRecords.length === 0) {
-          alert("업로드된 엑셀 파일에서 유효한 시설, 과업, 검정, 또는 조치이력 데이터를 찾을 수 없습니다. 원본 양식을 확인해주세요.");
+        const totalDetected = updatedStationsCount + updatedTasksCount + updatedCalibCount + newHistoryRecords.length + monitoringLogRecords.length;
+        if (totalDetected === 0) {
+          alert(
+            `⚠️ [${sectionLabels[targetSection] || targetSection}] 양식 검증 실패!\n\n` +
+            `업로드하신 파일(${file.name})에서 해당 섹션에 맞는 필수 열(헤더)을 찾지 못했습니다.\n` +
+            `반드시 해당 섹션의 [양식·현황 다운로드]로 내려받은 엑셀 파일을 수정하여 업로드해 주세요.`
+          );
           return;
         }
 
+        const summaryMsg = [
+          `📋 [엑셀 검증 완료 — ${sectionLabels[targetSection] || targetSection}]`,
+          `파일명: ${file.name}`,
+          "",
+          updatedStationsCount > 0 ? `• 관측시설 기본정보: ${updatedStationsCount}개소 갱신` : null,
+          updatedTasksCount > 0 ? `• 2026 유지관리 18개 과업: ${updatedTasksCount}개소 갱신` : null,
+          updatedCalibCount > 0 ? `• 2026 유속계 정도검정: ${updatedCalibCount}개소 갱신` : null,
+          newHistoryRecords.length > 0 ? `• 유지관리 누적 조치이력: ${newHistoryRecords.length}건 (ID 기준 수정 / 신규 추가 · 중복 자동제외)` : null,
+          monitoringLogRecords.length > 0 ? `• 모니터링 조치·오류관리대장: ${monitoringLogRecords.length}건 (ID 기준 수정 / 신규 추가 · 중복 자동제외)` : null,
+          "",
+          "위 내용을 시스템 데이터베이스에 일괄 밀어넣기(반영)하시겠습니까?"
+        ].filter(line => line !== null).join("\n");
+
         if (confirm(summaryMsg)) {
+          const resultNotes = [];
+
           // 1. Save touched station updates to Local Cache & Server DB
-          window.dataManager.importAll(currentStations);
-          const stationsToPush = touchedStationIds.size > 0
-            ? currentStations.filter(s => touchedStationIds.has(s.id))
-            : currentStations;
+          if (updatedStationsCount > 0 || updatedTasksCount > 0 || updatedCalibCount > 0) {
+            window.dataManager.importAll(currentStations);
+            const stationsToPush = touchedStationIds.size > 0
+              ? currentStations.filter(s => touchedStationIds.has(s.id))
+              : currentStations;
 
-          if (window.apiClient && stationsToPush.length > 0) {
-            const batchRes = await window.apiClient.batchUpdateStations(stationsToPush);
-            if (!batchRes || !batchRes.success) {
-              throw new Error(batchRes?.message || "서버 데이터베이스 일괄 저장에 실패했습니다.");
+            if (window.apiClient && stationsToPush.length > 0) {
+              const batchRes = await window.apiClient.batchUpdateStations(stationsToPush);
+              if (!batchRes || !batchRes.success) {
+                throw new Error(batchRes?.message || "서버 데이터베이스 일괄 저장에 실패했습니다.");
+              }
+              resultNotes.push(`관측시설/과업/검정 ${stationsToPush.length}개소`);
             }
           }
 
-          // 2. Save history records if any
+          // 2. Save maintenance history records if any
           if (newHistoryRecords.length > 0 && window.apiClient) {
-            try {
-              await window.apiClient.batchImportMaintenanceHistory(newHistoryRecords);
-            } catch (err) {
-              console.warn("Failed to batch import maintenance history:", err);
+            const mhRes = await window.apiClient.batchImportMaintenanceHistory(newHistoryRecords);
+            if (!mhRes || !mhRes.success) {
+              throw new Error(mhRes?.message || "유지관리 이력 일괄 반영 실패");
             }
+            resultNotes.push(`유지관리이력(신규 ${mhRes.inserted || 0}/수정 ${mhRes.updated || 0}/중복제외 ${mhRes.skipped || 0})`);
           }
 
-          // 3. Reload canonical DB state & refresh UI
+          // 3. Save monitoring error ledger records if any
+          if (monitoringLogRecords.length > 0 && window.apiClient) {
+            const monRes = await window.apiClient.batchUpsertMonitoringLogs(monitoringLogRecords);
+            if (!monRes || !monRes.success) {
+              throw new Error(monRes?.message || "모니터링 오류관리대장 일괄 반영 실패");
+            }
+            resultNotes.push(`모니터링대장(신규 ${monRes.inserted || 0}/수정 ${monRes.updated || 0}/중복제외 ${monRes.skipped || 0})`);
+          }
+
+          // 4. Reload canonical DB state & refresh UI
           await window.dataManager.init();
           window.app.refreshAll();
           if (window.maintenanceHistoryManager) {
             await window.maintenanceHistoryManager.fetchHistory();
           }
+          if (window.errorLedgerManager) {
+            await window.errorLedgerManager.loadLedger(true);
+          }
           if (window.logsManager) {
             await window.logsManager.fetchLogs();
           }
 
-          window.app.showToast(`✅ 엑셀 데이터(${stationsToPush.length}개소)가 시스템 데이터베이스에 성공적으로 일괄 반영되었습니다.`, "success");
+          window.app.showToast(`✅ 엑셀 반영 완료: ${resultNotes.join(" · ")}`, "success");
         }
       } catch (err) {
         console.error("Excel import error:", err);

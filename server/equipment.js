@@ -1541,24 +1541,36 @@ class EquipmentService {
       // Detect field changes
       const changes = [];
       const fieldsToCheck = [
+        ["item_name", "품목명"],
         ["model_name", "모델명"],
+        ["spec", "규격/사양"],
         ["serial_no", "제조번호(S/N)"],
         ["asset_no", "자산번호"],
+        ["manage_no", "관리번호"],
+        ["status_label", "운영상태"],
+        ["location", "보관위치"],
         ["acquisition_date", "취득년도"],
+        ["lifespan_years", "내용연수(년)"],
         ["recent_calib_date", "최근검정일"],
         ["calib_expire_date", "검정만료일"],
-        ["location", "보관위치"],
+        ["calib_cert_no", "검정성적서번호"],
         ["memo", "비고"]
       ];
 
       for (const [fKey, fLabel] of fieldsToCheck) {
-        if (row[fKey] !== undefined && String(row[fKey]).trim() !== String(current[fKey] || "").trim()) {
-          changes.push({
-            field: fKey,
-            label: fLabel,
-            before: current[fKey] || "",
-            after: String(row[fKey]).trim()
-          });
+        if (row[fKey] !== undefined && row[fKey] !== null) {
+          const afterStr = String(row[fKey]).trim();
+          const beforeStr = String(current[fKey] ?? "").trim();
+          // Treat "-" placeholder in Excel as empty if current is empty
+          if (afterStr === "-" && beforeStr === "") continue;
+          if (afterStr !== beforeStr) {
+            changes.push({
+              field: fKey,
+              label: fLabel,
+              before: beforeStr,
+              after: fKey === "lifespan_years" ? (parseInt(afterStr, 10) || current[fKey] || 10) : afterStr
+            });
+          }
         }
       }
 
@@ -1600,10 +1612,44 @@ class EquipmentService {
 
       const setClauses = [];
       const setParams = [];
+      const statusLabelToCode = {
+        "운영중": "OPERATING",
+        "정상운영": "OPERATING",
+        "예비품": "SPARE",
+        "예비": "SPARE",
+        "수리중": "REPAIRING",
+        "수리": "REPAIRING",
+        "폐품": "DISPOSAL",
+        "불용": "DISPOSAL",
+        "불용/폐기": "DISPOSAL",
+        "자산반납": "RETURNED",
+        "반납완료": "RETURNED"
+      };
 
+      let needLifespanRecalc = false;
       for (const ch of changes) {
         setClauses.push(`${ch.field} = ?`);
         setParams.push(ch.after);
+        if (ch.field === "status_label" && statusLabelToCode[ch.after]) {
+          setClauses.push(`status = ?`);
+          setParams.push(statusLabelToCode[ch.after]);
+        }
+        if (ch.field === "acquisition_date" || ch.field === "lifespan_years") {
+          needLifespanRecalc = true;
+        }
+      }
+
+      if (needLifespanRecalc) {
+        const cur = await this.get(`SELECT acquisition_date, lifespan_years FROM equipment_master WHERE equipment_id = ?`, [equipment_id]);
+        const acqStr = String(newData.acquisition_date ?? cur?.acquisition_date ?? "").trim();
+        const acqYear = parseInt(acqStr.slice(0, 4), 10);
+        const span = parseInt(newData.lifespan_years ?? cur?.lifespan_years ?? 10, 10) || 10;
+        if (!isNaN(acqYear) && acqYear > 1990) {
+          const endYear = acqYear + span;
+          const isOver = endYear < new Date().getFullYear() ? 1 : 0;
+          setClauses.push(`lifespan_end_year = ?`, `is_lifespan_over = ?`);
+          setParams.push(endYear, isOver);
+        }
       }
 
       if (setClauses.length > 0) {

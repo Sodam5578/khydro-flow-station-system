@@ -766,13 +766,20 @@ class EquipmentManager {
         m.calib_need || 0,
         m.lifespan_over || 0
       ]);
-      const wsFlow = XLSX.utils.aoa_to_sheet([
-        ["🌊 한국수자원조사기술원 전국 자동유량관측시설 유속계 기종별·모델별 보유 현황 (내용연수 13년 · 검정주기 2년)"],
-        [`총 ${flowTotal}대 | 기준일시: ${new Date().toLocaleString("ko-KR")}`],
-        [],
+      const makeStyled = (title, subtitle, headers, rows, opts) => {
+        if (window.excelManager && typeof window.excelManager.buildStyledSheet === "function") {
+          return window.excelManager.buildStyledSheet(title, subtitle, headers, rows, opts);
+        }
+        return XLSX.utils.aoa_to_sheet([[title], [subtitle], [], headers, ...rows]);
+      };
+
+      const wsFlow = makeStyled(
+        "🌊 한국수자원조사기술원 전국 자동유량관측시설 유속계 기종별·모델별 보유 현황 (내용연수 13년 · 검정주기 2년)",
+        `총 ${flowTotal}대 | 기준일시: ${new Date().toLocaleString("ko-KR")}`,
         flowHeaders,
-        ...flowRows
-      ]);
+        flowRows,
+        { headerBg: "1E3A8A", aligns: ["center", "left", "center", "right", "right", "right", "right", "right", "right", "right", "right", "right"], colHeaderBgs: { 10: "B45309", 11: "B91C1C" } }
+      );
       XLSX.utils.book_append_sheet(wb, wsFlow, "1. 유속계 모델별 현황");
 
       // Sheet 2: 수위계 모델별 현황
@@ -792,13 +799,13 @@ class EquipmentManager {
         m.calib_need || 0,
         m.lifespan_over || 0
       ]);
-      const wsWater = XLSX.utils.aoa_to_sheet([
-        ["📏 한국수자원조사기술원 전국 자동유량관측시설 수위계 기종별·모델별 보유 현황 (내용연수 10년 · 검정주기 3년)"],
-        [`총 ${waterTotal}대 | 기준일시: ${new Date().toLocaleString("ko-KR")}`],
-        [],
+      const wsWater = makeStyled(
+        "📏 한국수자원조사기술원 전국 자동유량관측시설 수위계 기종별·모델별 보유 현황 (내용연수 10년 · 검정주기 3년)",
+        `총 ${waterTotal}대 | 기준일시: ${new Date().toLocaleString("ko-KR")}`,
         waterHeaders,
-        ...waterRows
-      ]);
+        waterRows,
+        { headerBg: "0369A1", aligns: ["center", "left", "center", "right", "right", "right", "right", "right", "right", "right", "right", "right"], colHeaderBgs: { 10: "B45309", 11: "B91C1C" } }
+      );
       XLSX.utils.book_append_sheet(wb, wsWater, "2. 수위계 모델별 현황");
 
       // Sheet 3: 9대 설비 카테고리 종합 현황
@@ -816,13 +823,13 @@ class EquipmentManager {
         c.calib_need || 0,
         c.lifespan_over || 0
       ]);
-      const wsCat = XLSX.utils.aoa_to_sheet([
-        ["🏢 전국 자동유량관측시설 9대 설비 카테고리별 자산 종합 현황 (조달청 고시 제2024-30호 내용연수 반영)"],
-        [`총 ${(d.overview && d.overview.total) || 1844}점 | 기준일시: ${new Date().toLocaleString("ko-KR")}`],
-        [],
+      const wsCat = makeStyled(
+        "🏢 전국 자동유량관측시설 9대 설비 카테고리별 자산 종합 현황 (조달청 고시 제2024-30호 내용연수 반영)",
+        `총 ${(d.overview && d.overview.total) || 1844}점 | 기준일시: ${new Date().toLocaleString("ko-KR")}`,
         catHeaders,
-        ...catRows
-      ]);
+        catRows,
+        { headerBg: "047857", aligns: ["center", "left", "center", "right", "right", "right", "right", "right", "right", "right", "right"], colHeaderBgs: { 9: "B45309", 10: "B91C1C" } }
+      );
       XLSX.utils.book_append_sheet(wb, wsCat, "3. 9대설비 종합현황");
 
       // Sheet 4: 4대 권역별 장비 배치 현황
@@ -836,13 +843,13 @@ class EquipmentManager {
         r.operating_count,
         r.spare_count
       ]);
-      const wsReg = XLSX.utils.aoa_to_sheet([
-        ["🗺️ 4대 권역별 장비 배치 및 예비율 현황"],
-        [`기준일시: ${new Date().toLocaleString("ko-KR")}`],
-        [],
+      const wsReg = makeStyled(
+        "🗺️ 4대 권역별 장비 배치 및 예비율 현황",
+        `기준일시: ${new Date().toLocaleString("ko-KR")}`,
         regHeaders,
-        ...regRows
-      ]);
+        regRows,
+        { headerBg: "4F46E5", aligns: ["center", "right", "right", "right", "right", "right", "right"] }
+      );
       XLSX.utils.book_append_sheet(wb, wsReg, "4. 권역별 배치현황");
 
       const filename = `자동유량관측시설_장비대시보드_통계총괄_${new Date().toISOString().split("T")[0].replace(/-/g, "")}.xlsx`;
@@ -1623,35 +1630,55 @@ class EquipmentManager {
         return;
       }
 
-      const rows = res.devices.map((d, i) => {
+      const headers = [
+        "순번", "장비ID", "설비구분", "모델명", "제조번호(S/N)", "자산번호",
+        "취득년도", "조달청 내용연수(년)", "내용연수 만료년도", "내용연수 초과여부",
+        "검정주기", "최근검정일", "검정만료일", "검정상태", "검정구분/성적서",
+        "지점코드", "관측소명", "권역", "운영상태", "보관위치", "비고"
+      ];
+      const rowsAoA = res.devices.map((d, i) => {
         const cycle = this.getCalibCycleYears(d.category);
-        return {
-          "순번": i + 1,
-          "장비ID": d.equipment_id,
-          "설비구분": d.category_name,
-          "모델명": d.model_name || "-",
-          "제조번호(S/N)": d.serial_no || "-",
-          "자산번호": d.asset_no || d.asset_no_temp || "-",
-          "취득년도": d.acquisition_date || "-",
-          "조달청 내용연수(년)": d.lifespan_years || this.getStandardLifespan(d.category),
-          "내용연수 만료년도": d.lifespan_end_year || "-",
-          "내용연수 초과여부": Number(d.is_lifespan_over) === 1 ? "초과" : "이내",
-          "검정주기": cycle > 0 ? `${cycle}년` : "비대상",
-          "최근검정일": d.recent_calib_date || "-",
-          "검정만료일": d.calib_expire_date || "-",
-          "검정상태": d.calib_status === "overdue" ? "검정만료" : (d.calib_status === "due_soon" ? "금년만료(검정필요)" : (d.calib_status === "valid" ? "유효" : "-")),
-          "검정구분/성적서": d.calib_cert_no || "-",
-          "지점코드": d.station_code || "-",
-          "관측소명": d.station_name || "미배정(본원/보관)",
-          "권역": d.region || "-",
-          "운영상태": d.status_label || d.status,
-          "보관위치": d.location || "-",
-          "비고": d.memo || ""
-        };
+        return [
+          i + 1,
+          d.equipment_id,
+          d.category_name,
+          d.model_name || "-",
+          d.serial_no || "-",
+          d.asset_no || d.asset_no_temp || "-",
+          d.acquisition_date || "-",
+          d.lifespan_years || this.getStandardLifespan(d.category),
+          d.lifespan_end_year || "-",
+          Number(d.is_lifespan_over) === 1 ? "초과" : "이내",
+          cycle > 0 ? `${cycle}년` : "비대상",
+          d.recent_calib_date || "-",
+          d.calib_expire_date || "-",
+          d.calib_status === "overdue" ? "검정만료" : (d.calib_status === "due_soon" ? "금년만료(검정필요)" : (d.calib_status === "valid" ? "유효" : "-")),
+          d.calib_cert_no || "-",
+          d.station_code || "-",
+          d.station_name || "미배정(본원/보관)",
+          d.region || "-",
+          d.status_label || d.status,
+          d.location || "-",
+          d.memo || ""
+        ];
       });
 
       const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.json_to_sheet(rows);
+      const ws = (window.excelManager && typeof window.excelManager.buildStyledSheet === "function")
+        ? window.excelManager.buildStyledSheet(
+            "📦 한국수자원조사기술원 자동유량관측시설 장비 대장 (조회 목록)",
+            `조회 장비: ${res.devices.length}점 | 기준일시: ${new Date().toLocaleString("ko-KR")}`,
+            headers,
+            rowsAoA,
+            {
+              headerBg: "1E3A8A",
+              aligns: ["center", "center", "center", "left", "center", "center", "center", "center", "center", "center", "center", "center", "center", "center", "left", "center", "left", "center", "center", "left", "left"],
+              statusCols: [9, 13, 18],
+              colHeaderBgs: { 1: "475569", 6: "047857", 7: "047857", 8: "047857", 9: "047857", 10: "6B21A8", 11: "6B21A8", 12: "6B21A8", 13: "6B21A8", 14: "6B21A8" },
+              colTints: { 1: "F1F5F9" }
+            }
+          )
+        : XLSX.utils.aoa_to_sheet([headers, ...rowsAoA]);
       XLSX.utils.book_append_sheet(wb, ws, "장비대장_조회목록");
       const today = new Date().toISOString().split("T")[0].replace(/-/g, "");
       XLSX.writeFile(wb, `자동유량관측시설_장비대장_조회목록_${res.devices.length}건_${today}.xlsx`);
@@ -2110,6 +2137,18 @@ class EquipmentManager {
     if (!window.XLSX) {
       alert("엑셀 라이브러리(SheetJS)를 불러올 수 없습니다.");
       return;
+    }
+
+    // Auto-fetch actions if not cached yet (fixes download failure when invoked from Data Sync or Export Center directly)
+    if (!this.cachedActions || this.cachedActions.length === 0) {
+      try {
+        const res = await window.apiClient.getEquipmentActions({ limit: 5000 });
+        if (res && res.success && Array.isArray(res.actions)) {
+          this.cachedActions = res.actions;
+        }
+      } catch (e) {
+        console.warn("Auto-fetch equipment actions error:", e);
+      }
     }
 
     if (!this.cachedActions || this.cachedActions.length === 0) {
@@ -3647,40 +3686,63 @@ class EquipmentManager {
       const wb = XLSX.utils.book_new();
       const st = res.station;
 
-      // 1. Devices Sheet
-      const devRows = (res.operatingDevices || []).concat(res.otherDevices || []).map((d, i) => ({
-        "순번": i + 1,
-        "장비ID": d.equipment_id,
-        "장비구분": d.category_name,
-        "모델명": d.model_name,
-        "제조번호(S/N)": d.serial_no || "-",
-        "자산번호": d.asset_no || d.asset_no_temp || "-",
-        "운영상태": d.status_label || d.status,
-        "보관위치": d.location || "현장설치",
-        "취득년도": d.acquisition_date || "-",
-        "내용연수(년)": d.lifespan_years || this.getStandardLifespan(d.category),
-        "내용연수만료년도": d.lifespan_end_year || "-",
-        "내용연수초과여부": Number(d.is_lifespan_over) === 1 ? "초과" : "이내",
-        "검정주기": this.getCalibCycleYears(d.category) > 0 ? `${this.getCalibCycleYears(d.category)}년` : "비대상",
-        "최근검정일": d.recent_calib_date || "-",
-        "검정만료일": d.calib_expire_date || "-",
-        "검정상태": d.calib_status === "overdue" ? "검정만료" : (d.calib_status === "due_soon" ? "금년만료(검정필요)" : (d.calib_status === "valid" ? "유효" : "-")),
-        "성적서/구분": d.calib_cert_no || "-"
-      }));
-      const wsDev = XLSX.utils.json_to_sheet(devRows);
+      // 1. Devices Sheet (Styled)
+      const devHeaders = [
+        "순번", "장비ID", "장비구분", "모델명", "제조번호(S/N)", "자산번호",
+        "운영상태", "보관위치", "취득년도", "내용연수(년)", "내용연수만료년도",
+        "내용연수초과여부", "검정주기", "최근검정일", "검정만료일", "검정상태", "성적서/구분"
+      ];
+      const devList = (res.operatingDevices || []).concat(res.otherDevices || []);
+      const devRows = devList.map((d, i) => [
+        i + 1,
+        d.equipment_id,
+        d.category_name,
+        d.model_name,
+        d.serial_no || "-",
+        d.asset_no || d.asset_no_temp || "-",
+        d.status_label || d.status,
+        d.location || "현장설치",
+        d.acquisition_date || "-",
+        d.lifespan_years || this.getStandardLifespan(d.category),
+        d.lifespan_end_year || "-",
+        Number(d.is_lifespan_over) === 1 ? "초과" : "이내",
+        this.getCalibCycleYears(d.category) > 0 ? `${this.getCalibCycleYears(d.category)}년` : "비대상",
+        d.recent_calib_date || "-",
+        d.calib_expire_date || "-",
+        d.calib_status === "overdue" ? "검정만료" : (d.calib_status === "due_soon" ? "금년만료(검정필요)" : (d.calib_status === "valid" ? "유효" : "-")),
+        d.calib_cert_no || "-"
+      ]);
+      const wsDev = (window.excelManager && typeof window.excelManager.buildStyledSheet === "function")
+        ? window.excelManager.buildStyledSheet(
+            `📦 [${st.name}] 보유 장비 목록 대장`,
+            `총 ${devList.length}점 | 기준일시: ${new Date().toLocaleString("ko-KR")}`,
+            devHeaders,
+            devRows,
+            { headerBg: "1E3A8A", aligns: ["center", "center", "center", "left", "center", "center", "center", "left", "center", "center", "center", "center", "center", "center", "center", "center", "left"], statusCols: [6, 11, 15], colTints: { 1: "F1F5F9" } }
+          )
+        : XLSX.utils.aoa_to_sheet([devHeaders, ...devRows]);
       XLSX.utils.book_append_sheet(wb, wsDev, "장비목록");
 
-      // 2. Works Sheet
-      const workRows = (res.works || []).map((w, i) => ({
-        "순번": i + 1,
-        "작업번호": w.work_no,
-        "작업일자": w.work_date,
-        "작업구분": w.work_type,
-        "작업인원": w.workers,
-        "작업요약": w.summary,
-        "상세조치": (w.actions || []).map(a => `[${a.action_name}] ${a.detail_text || ""}`).join(" / ")
-      }));
-      const wsWork = XLSX.utils.json_to_sheet(workRows);
+      // 2. Works Sheet (Styled)
+      const workHeaders = ["순번", "작업번호", "작업일자", "작업구분", "작업인원", "작업요약", "상세조치"];
+      const workRows = (res.works || []).map((w, i) => [
+        i + 1,
+        w.work_no,
+        w.work_date,
+        w.work_type,
+        w.workers,
+        w.summary,
+        (w.actions || []).map(a => `[${a.action_name}] ${a.detail_text || ""}`).join(" / ")
+      ]);
+      const wsWork = (window.excelManager && typeof window.excelManager.buildStyledSheet === "function")
+        ? window.excelManager.buildStyledSheet(
+            `🛠️ [${st.name}] 현장 조치 및 유지관리 이력`,
+            `총 ${workRows.length}건 | 기준일시: ${new Date().toLocaleString("ko-KR")}`,
+            workHeaders,
+            workRows,
+            { headerBg: "5B21B6", aligns: ["center", "center", "center", "center", "center", "left", "left"], statusCols: [3] }
+          )
+        : XLSX.utils.aoa_to_sheet([workHeaders, ...workRows]);
       XLSX.utils.book_append_sheet(wb, wsWork, "조치이력");
 
       XLSX.writeFile(wb, `${st.name}_장비현황및이력_${new Date().toISOString().split("T")[0]}.xlsx`);
@@ -3693,32 +3755,161 @@ class EquipmentManager {
   async downloadBulkTemplate() {
     if (!window.XLSX) return;
     try {
-      const res = await window.apiClient.getEquipmentDevices({ limit: 5000 });
-      if (!res.success) throw new Error(res.message);
+      const [devRes, repRes, actRes, dashRes] = await Promise.all([
+        window.apiClient.getEquipmentDevices({ limit: "all" }),
+        window.apiClient.getEquipmentRepairs({}).catch(() => ({ success: false, repairs: [] })),
+        window.apiClient.getEquipmentActions({ limit: 5000 }).catch(() => ({ success: false, actions: [] })),
+        window.apiClient.getEquipmentDashboard().catch(() => ({ success: false }))
+      ]);
+      if (!devRes.success) throw new Error(devRes.message);
 
-      const rows = res.devices.map(d => ({
-        "장비ID(수정불가)": d.equipment_id,
-        "데이터버전(수정불가)": d.version || 1,
-        "지점코드(수정불가)": d.station_code || "-",
-        "지점명(수정불가)": d.station_name,
-        "장비구분(수정불가)": d.category_name,
-        "모델명": d.model_name,
-        "제조번호(S/N)": d.serial_no,
-        "자산번호": d.asset_no,
-        "취득년도": d.acquisition_date || "",
-        "내용연수(년)": d.lifespan_years || this.getStandardLifespan(d.category),
-        "최근검정일(YYYY-MM-DD)": d.recent_calib_date || "",
-        "검정만료일(YYYY-MM-DD)": d.calib_expire_date || "",
-        "보관위치": d.location,
-        "비고": d.memo || ""
-      }));
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayCompact = todayIso.replace(/-/g, "");
+      const makeStyled = (title, subtitle, headers, rows, opts) => {
+        if (window.excelManager && typeof window.excelManager.buildStyledSheet === "function") {
+          return window.excelManager.buildStyledSheet(title, subtitle, headers, rows, opts);
+        }
+        return XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      };
 
       const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(wb, ws, "장비정보_수정");
 
-      XLSX.writeFile(wb, `장비정보_일괄수정양식_${new Date().toISOString().split("T")[0]}.xlsx`);
-      if (window.app) window.app.showToast("일괄 수정 엑셀 양식이 다운로드되었습니다.", "success");
+      // -------------------------------------------------------------
+      // SHEET 1: 전체장비 마스터 (수정가능 - 1,845점 9대 설비 통합)
+      // -------------------------------------------------------------
+      const devHeaders = [
+        "장비ID(수정불가)", "데이터버전(수정불가)", "지점코드(수정불가)", "관측소명(수정불가)", "설비구분(수정불가)",
+        "품목명", "모델명", "규격/사양", "제조번호(S/N)", "자산번호", "관리번호",
+        "운영상태", "보관위치", "취득년도", "내용연수(년)",
+        "최근검정일(YYYY-MM-DD)", "검정만료일(YYYY-MM-DD)", "검정성적서번호", "비고"
+      ];
+      const devRows = (devRes.devices || []).map(d => [
+        d.equipment_id,
+        d.version || 1,
+        d.station_code || "-",
+        d.station_name || "미배정(본원/보관)",
+        d.category_name || d.category,
+        d.item_name || "",
+        d.model_name || "",
+        d.spec || "",
+        d.serial_no || "",
+        d.asset_no || d.asset_no_temp || "",
+        d.manage_no || "",
+        d.status_label || "운영중",
+        d.location || "",
+        d.acquisition_date || "",
+        d.lifespan_years || this.getStandardLifespan(d.category),
+        d.recent_calib_date || "",
+        d.calib_expire_date || "",
+        d.calib_cert_no || "",
+        d.memo || ""
+      ]);
+      const wsDev = makeStyled(
+        "📦 한국수자원조사기술원 9대 설비 장비 통합 대장 (시트1: 일괄수정·밀어넣기 전용)",
+        `총 ${devRows.length}점 (유속계·수위계·제어시스템 등 9대 설비 통합) | 기준일: ${todayIso}`,
+        devHeaders,
+        devRows,
+        {
+          headerBg: "1D4ED8",
+          aligns: ["center", "center", "center", "left", "center", "left", "left", "left", "center", "center", "center", "center", "left", "center", "center", "center", "center", "left", "left"],
+          statusCols: [11],
+          colHeaderBgs: {
+            0: "475569", 1: "475569", 2: "475569", 3: "475569", 4: "475569",
+            11: "047857", 12: "047857", 13: "047857", 14: "047857",
+            15: "6B21A8", 16: "6B21A8", 17: "6B21A8"
+          },
+          colTints: { 0: "F1F5F9", 1: "F1F5F9", 2: "F1F5F9", 3: "F1F5F9", 4: "F1F5F9" },
+          guideText: "📌 [양식 안내] 회색 열(장비ID~설비구분)은 수정 금지! 파랑(제원)·초록(운영상태: 운영중/예비품/수리중/폐품/자산반납)·보라(검정) 열을 수정 후 파일 그대로 [섹션 2 밀어넣기]에 업로드하세요."
+        }
+      );
+      XLSX.utils.book_append_sheet(wb, wsDev, "1.전체장비_마스터(수정가능)");
+
+      // -------------------------------------------------------------
+      // SHEET 2: 장비 수리·정비 이력 (참고용)
+      // -------------------------------------------------------------
+      const repairs = repRes.repairs || repRes.data || [];
+      const repHeaders = ["순번", "수리번호", "장비ID", "관측소명", "장비명", "진행단계", "수리업체", "고장·증상 내용", "입고일자", "완료예정일", "수리완료일", "수리비용(원)", "조치메모"];
+      const repRows = repairs.map((r, i) => [
+        i + 1,
+        r.repair_no || "-",
+        r.equipment_id || "-",
+        r.station_name || "-",
+        r.equipment_name || "-",
+        r.stage || "-",
+        r.vendor || "-",
+        r.issue_desc || "-",
+        r.received_date || "-",
+        r.target_date || "-",
+        r.completed_date || "-",
+        Number(r.cost || 0),
+        r.action_memo || ""
+      ]);
+      const wsRep = makeStyled(
+        "🔧 장비 수리·정비 현황 (참고용 시트)",
+        `총 ${repRows.length}건 | 기준일: ${todayIso}`,
+        repHeaders,
+        repRows,
+        { headerBg: "B45309", aligns: ["center", "center", "center", "left", "left", "center", "center", "left", "center", "center", "center", "right", "left"], statusCols: [5], numFmts: { 11: "₩#,##0" } }
+      );
+      XLSX.utils.book_append_sheet(wb, wsRep, "2.장비_수리이력");
+
+      // -------------------------------------------------------------
+      // SHEET 3: 현장 조치 및 부품 교체 이력 (참고용)
+      // -------------------------------------------------------------
+      const actions = actRes.actions || [];
+      const actHeaders = ["순번", "작업일자", "작업번호", "권역", "관측소명", "작업구분", "표준조치유형", "교체 전 모델(S/N)", "교체 후 모델(S/N)", "투입부품(수량)", "출동작업자", "상세 조치내역"];
+      const actRows = actions.map((a, i) => [
+        i + 1,
+        a.work_date || "-",
+        a.work_no || "-",
+        a.region || "-",
+        a.station_name || "-",
+        a.work_type || "-",
+        a.action_name || "-",
+        a.before_sn ? `${a.before_model || ""} (${a.before_sn})` : (a.before_model || "-"),
+        a.after_sn ? `${a.after_model || ""} (${a.after_sn})` : (a.after_model || "-"),
+        a.part_name ? `${a.part_name} (${a.part_qty || 1}EA)` : "-",
+        a.workers || "-",
+        a.detail_text || a.summary || ""
+      ]);
+      const wsAct = makeStyled(
+        "🛠️ 현장 출동 조치 및 장비·부품 교체 이력 (참고용 시트)",
+        `총 ${actRows.length}건 | 기준일: ${todayIso}`,
+        actHeaders,
+        actRows,
+        { headerBg: "5B21B6", aligns: ["center", "center", "center", "center", "left", "center", "center", "left", "left", "left", "center", "left"], statusCols: [5, 6] }
+      );
+      XLSX.utils.book_append_sheet(wb, wsAct, "3.현장_조치교체이력");
+
+      // -------------------------------------------------------------
+      // SHEET 4: 9대 설비 카테고리별 집계 요약 (참고용)
+      // -------------------------------------------------------------
+      const cats = (dashRes && dashRes.categories) || [];
+      const catHeaders = ["설비코드", "설비구분(9대설비)", "내용연수(년)", "총 보유점수", "운영중", "예비품", "수리중", "불용/폐품", "자산반납", "검정필요", "내용연수초과"];
+      const catRows = cats.map(c => [
+        c.category,
+        c.category_name,
+        c.lifespan_years || this.getStandardLifespan(c.category),
+        c.total,
+        c.operating,
+        c.spare,
+        c.repairing,
+        c.disposal,
+        c.returned || 0,
+        c.calib_need || 0,
+        c.lifespan_over || 0
+      ]);
+      const wsCat = makeStyled(
+        "📊 9대 설비 카테고리별 자산 종합 집계표 (참고용 시트)",
+        `총 ${devRows.length}점 | 기준일: ${todayIso}`,
+        catHeaders,
+        catRows,
+        { headerBg: "0F766E", aligns: ["center", "left", "center", "right", "right", "right", "right", "right", "right", "right", "right"], colHeaderBgs: { 9: "B45309", 10: "B91C1C" } }
+      );
+      XLSX.utils.book_append_sheet(wb, wsCat, "4.9대설비_집계요약");
+
+      XLSX.writeFile(wb, `HydroHub_장비통합대장_일괄수정양식_${todayCompact}.xlsx`);
+      if (window.app) window.app.showToast(`📦 장비 통합 엑셀(4개 시트 · 전체 ${devRows.length}점)이 다운로드되었습니다. 시트1 수정 후 그대로 업로드하세요.`, "success");
     } catch (e) {
       alert("양식 다운로드 오류: " + e.message);
     }
@@ -3732,23 +3923,46 @@ class EquipmentManager {
       try {
         const data = new Uint8Array(e.target.result);
         const wb = XLSX.read(data, { type: "array" });
-        const firstSheet = wb.Sheets[wb.SheetNames[0]];
-        const rawRows = XLSX.utils.sheet_to_json(firstSheet);
+        const targetSheetName = wb.SheetNames.find(n => n.includes("전체장비_마스터") || n.includes("장비정보") || n.includes("장비목록")) || wb.SheetNames[0];
+        const firstSheet = wb.Sheets[targetSheetName];
+        // Use smart header-row parser so styled sheets with title/guide banners are parsed reliably
+        const rawRows = (window.excelManager && typeof window.excelManager.parseSheetToObjects === "function")
+          ? window.excelManager.parseSheetToObjects(firstSheet)
+          : XLSX.utils.sheet_to_json(firstSheet);
 
-        // Map column names
-        const rows = rawRows.map(r => ({
-          equipment_id: r["장비ID(수정불가)"] || r["장비ID"] || r["equipment_id"],
-          version: r["데이터버전(수정불가)"] || r["데이터버전"] || r["version"] || 1,
-          model_name: r["모델명"],
-          serial_no: r["제조번호(S/N)"] || r["제조번호"] || r["serial_no"],
-          asset_no: r["자산번호"] || r["asset_no"],
-          acquisition_date: r["취득년도"] !== undefined ? String(r["취득년도"]) : r["acquisition_date"],
-          lifespan_years: r["내용연수(년)"] !== undefined ? r["내용연수(년)"] : r["lifespan_years"],
-          recent_calib_date: r["최근검정일(YYYY-MM-DD)"] || r["최근검정일"] || r["recent_calib_date"],
-          calib_expire_date: r["검정만료일(YYYY-MM-DD)"] || r["검정만료일"] || r["calib_expire_date"],
-          location: r["보관위치"] || r["location"],
-          memo: r["비고"] || r["memo"]
-        }));
+        if (!rawRows || rawRows.length === 0) {
+          alert("⚠️ 업로드된 엑셀에서 장비 데이터를 찾을 수 없습니다.\n[섹션 2 · 장비 통합대장(일괄수정 양식)]을 사용해주세요.");
+          return;
+        }
+
+        const firstRowKeys = Object.keys(rawRows[0] || {}).join(" ");
+        if (!firstRowKeys.includes("장비ID") && !firstRowKeys.includes("equipment_id")) {
+          alert("⚠️ [장비ID(수정불가)] 열을 찾을 수 없습니다.\n반드시 '섹션 2 · 장비 통합대장' 엑셀 파일을 업로드해 주세요.");
+          return;
+        }
+
+        // Map all 14 editable columns safely (undefined if column not present in legacy template)
+        const rows = rawRows.map(r => {
+          const obj = {
+            equipment_id: r["장비ID(수정불가)"] || r["장비ID"] || r["equipment_id"],
+            version: r["데이터버전(수정불가)"] || r["데이터버전"] || r["version"] || 1
+          };
+          if (r["품목명"] !== undefined) obj.item_name = r["품목명"];
+          if (r["모델명"] !== undefined) obj.model_name = r["모델명"];
+          if (r["규격/사양"] !== undefined) obj.spec = r["규격/사양"];
+          if (r["제조번호(S/N)"] !== undefined || r["제조번호"] !== undefined) obj.serial_no = r["제조번호(S/N)"] ?? r["제조번호"];
+          if (r["자산번호"] !== undefined) obj.asset_no = r["자산번호"];
+          if (r["관리번호"] !== undefined) obj.manage_no = r["관리번호"];
+          if (r["운영상태"] !== undefined) obj.status_label = r["운영상태"];
+          if (r["보관위치"] !== undefined) obj.location = r["보관위치"];
+          if (r["취득년도"] !== undefined) obj.acquisition_date = String(r["취득년도"]);
+          if (r["내용연수(년)"] !== undefined) obj.lifespan_years = r["내용연수(년)"];
+          if (r["최근검정일(YYYY-MM-DD)"] !== undefined || r["최근검정일"] !== undefined) obj.recent_calib_date = r["최근검정일(YYYY-MM-DD)"] ?? r["최근검정일"];
+          if (r["검정만료일(YYYY-MM-DD)"] !== undefined || r["검정만료일"] !== undefined) obj.calib_expire_date = r["검정만료일(YYYY-MM-DD)"] ?? r["검정만료일"];
+          if (r["검정성적서번호"] !== undefined) obj.calib_cert_no = r["검정성적서번호"];
+          if (r["비고"] !== undefined) obj.memo = r["비고"];
+          return obj;
+        });
 
         const res = await window.apiClient.validateBulkUpload(rows);
         if (res.success) {

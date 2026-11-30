@@ -423,39 +423,85 @@ class MaintenanceHistoryManager {
 
       const rows = (res && res.rows) || [];
       this.currentStationHistory = rows;
+      this.currentStationHistoryFilter = "ALL";
+      this._currentStationMeta = {
+        id: stationId,
+        name: st ? st.name : "",
+        code: st ? (st.code || "") : "",
+        monitoringCount: res.monitoringCount || rows.filter(r => r.source === "MONITORING").length,
+        maintenanceCount: res.maintenanceCount || rows.filter(r => r.source !== "MONITORING").length
+      };
 
       if (rows.length === 0) {
         container.innerHTML = `
           <div style="padding:1.5rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; text-align:center;">
             <div style="font-size:1.5rem; margin-bottom:4px;">📜</div>
             <div style="font-size:0.85rem; font-weight:700; color:#475569;">등록된 모니터링 조치 및 현장 유지관리 이력이 없습니다.</div>
-            <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">상단의 [+ 새 조치 이력 등록] 버튼으로 현장 점검, 부품 교체, 품질 이상 조치 내역을 기록할 수 있습니다.</div>
+            <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">상단의 [➕ 새 조치 등록] 버튼으로 현장 점검, 부품 교체, 품질 이상 조치 내역을 기록할 수 있습니다.</div>
           </div>
         `;
         return;
       }
 
-      const stName = st ? st.name : "";
-      const stCode = st ? (st.code || "") : "";
+      this.renderStationUnifiedHistory(stationId);
+    } catch (e) {
+      console.error("Load station unified history error:", e);
+      container.innerHTML = `<div style="padding:1rem; color:#dc2626; font-size:0.8rem;">이력 로딩 실패: ${e.message}</div>`;
+    }
+  }
 
-      container.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:0.45rem 0.75rem; margin-bottom:0.6rem; flex-wrap:wrap; gap:6px;">
-          <div style="font-size:0.78rem; color:#1e40af; font-weight:700;">
-            통합 이력 <b>${res.count || rows.length}건</b> 
-            (🛰️ 모니터링 <b style="color:#b91c1c;">${res.monitoringCount || 0}건</b> / 🛠️ 현장 유지관리 <b style="color:#15803d;">${res.maintenanceCount || 0}건</b>)
-          </div>
-          <div style="display:flex; gap:6px;">
-            <button class="btn btn-outline btn-sm" onclick="window.monitorManager ? window.monitorManager.openStationActionHistoryModal(${stationId}, '${stName.replace(/'/g, "\\'")}', '${stCode}') : null" style="font-size:0.72rem; padding:2px 8px; color:#1e40af; border-color:#93c5fd; background:#ffffff; font-weight:700;">
-              📜 통합 타임라인 팝업 열기
-            </button>
-            <button class="btn btn-outline btn-sm" onclick="if(window.modalManager) window.modalManager.closeDetailModal(); if(window.errorLedgerManager) window.errorLedgerManager.focusStationInUnifiedLedger(${stationId});" style="font-size:0.72rem; padding:2px 8px; color:#0f766e; border-color:#99f6e4; background:#ffffff; font-weight:700;">
-              📋 전체 통합대장에서 보기 ➔
-            </button>
-          </div>
+  setStationHistoryFilter(stationId, filterMode) {
+    this.currentStationHistoryFilter = filterMode || "ALL";
+    this.renderStationUnifiedHistory(stationId);
+  }
+
+  renderStationUnifiedHistory(stationId) {
+    const container = document.getElementById(`station-history-container-${stationId}`);
+    if (!container) return;
+
+    const allRows = this.currentStationHistory || [];
+    const meta = this._currentStationMeta || { id: stationId, name: "", code: "", monitoringCount: 0, maintenanceCount: 0 };
+    const filter = this.currentStationHistoryFilter || "ALL";
+
+    const filteredRows = filter === "MONITORING"
+      ? allRows.filter(r => r.source === "MONITORING")
+      : filter === "MAINTENANCE"
+        ? allRows.filter(r => r.source !== "MONITORING")
+        : allRows;
+
+    const stName = meta.name || "";
+    const stCode = meta.code || "";
+    const pillStyle = (active, activeBg, activeColor, activeBorder) => active
+      ? `background:${activeBg}; color:${activeColor}; border:1.5px solid ${activeBorder}; font-weight:800;`
+      : `background:#ffffff; color:#475569; border:1px solid #cbd5e1; font-weight:600;`;
+
+    container.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:0.45rem 0.75rem; margin-bottom:0.6rem; flex-wrap:wrap; gap:6px;">
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          <button class="btn btn-sm" onclick="window.maintenanceHistoryManager.setStationHistoryFilter(${stationId}, 'ALL')" style="font-size:0.74rem; padding:3px 9px; border-radius:999px; cursor:pointer; ${pillStyle(filter === 'ALL', '#1e40af', '#ffffff', '#1e40af')}">
+            전체 (${allRows.length})
+          </button>
+          <button class="btn btn-sm" onclick="window.maintenanceHistoryManager.setStationHistoryFilter(${stationId}, 'MONITORING')" style="font-size:0.74rem; padding:3px 9px; border-radius:999px; cursor:pointer; ${pillStyle(filter === 'MONITORING', '#fee2e2', '#991b1b', '#f87171')}">
+            🛰️ 모니터링 조치 (${meta.monitoringCount})
+          </button>
+          <button class="btn btn-sm" onclick="window.maintenanceHistoryManager.setStationHistoryFilter(${stationId}, 'MAINTENANCE')" style="font-size:0.74rem; padding:3px 9px; border-radius:999px; cursor:pointer; ${pillStyle(filter === 'MAINTENANCE', '#dcfce7', '#15803d', '#4ade80')}">
+            🛠️ 현장 유지관리 (${meta.maintenanceCount})
+          </button>
         </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-outline btn-sm" onclick="window.monitorManager ? window.monitorManager.openStationActionHistoryModal(${stationId}, '${stName.replace(/'/g, "\\'")}', '${stCode}') : null" style="font-size:0.72rem; padding:2px 8px; color:#1e40af; border-color:#93c5fd; background:#ffffff; font-weight:700;">
+            📜 타임라인 팝업
+          </button>
+        </div>
+      </div>
 
-        <div style="display:flex; flex-direction:column; gap:0.6rem; max-height:320px; overflow-y:auto; padding-right:4px;">
-          ${rows.map(item => {
+      ${filteredRows.length === 0 ? `
+        <div style="padding:1.25rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; text-align:center; color:#64748b; font-size:0.8rem;">
+          선택한 구분에 해당하는 이력이 없습니다.
+        </div>
+      ` : `
+        <div style="display:flex; flex-direction:column; gap:0.6rem; max-height:340px; overflow-y:auto; padding-right:4px;">
+          ${filteredRows.map(item => {
             const isMon = item.source === "MONITORING";
             const sourceBadge = isMon
               ? `<span class="badge" style="background:#fee2e2; color:#991b1b; font-weight:800; font-size:0.68rem;">🛰️ 모니터링</span>`
@@ -511,11 +557,8 @@ class MaintenanceHistoryManager {
             `;
           }).join("")}
         </div>
-      `;
-    } catch (e) {
-      console.error("Load station unified history error:", e);
-      container.innerHTML = `<div style="padding:1rem; color:#dc2626; font-size:0.8rem;">이력 로딩 실패: ${e.message}</div>`;
-    }
+      `}
+    `;
   }
 
   // ==========================================

@@ -160,7 +160,12 @@ class ModalManager {
     }
 
     if (modalBody) {
-      this.renderDetailBody(st);
+      try {
+        this.renderDetailBody(st);
+      } catch (err) {
+        console.error("renderDetailBody error:", err);
+        modalBody.innerHTML = `<div style="padding:1.5rem; color:#dc2626; font-weight:700;">제원 화면을 표시하는 중 오류가 발생했습니다: ${err.message}</div>`;
+      }
     }
 
     const detailDeleteBtn = document.getElementById("detail-btn-delete");
@@ -170,7 +175,11 @@ class ModalManager {
     }
 
     const modal = document.getElementById("detail-modal");
-    if (modal) modal.classList.add("active");
+    if (modal) {
+      const dialog = modal.querySelector(".modal-dialog");
+      if (dialog) dialog.style.maxWidth = "920px";
+      modal.classList.add("active");
+    }
 
     if (window.maintenanceHistoryManager) {
       window.maintenanceHistoryManager.loadStationHistory(st.id);
@@ -330,6 +339,7 @@ class ModalManager {
     const modalBody = document.getElementById("detail-modal-body");
     if (!modalBody) return;
 
+    const safeName = (st.name || "").replace(/'/g, "\\'");
     const isDual = st.isDualGauge || st.gaugeCategory === "DUAL";
     const operatingHtml = st.isOperating2026 
       ? `<span class="badge badge-green">2026년 정상 운영</span>` 

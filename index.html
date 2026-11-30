@@ -84,7 +84,7 @@
         </button>
         <button class="nav-item" data-tab="error-ledger">
           <span class="nav-icon">📋</span>
-          <span>모니터링·유지관리 통합이력</span>
+          <span>모니터링 조치·오류대장</span>
         </button>
         <button class="nav-item" data-tab="timeseries">
           <span class="nav-icon">📈</span>
@@ -433,7 +433,7 @@
               <button class="btn btn-primary btn-sm" onclick="window.excelManager.exportStationsMaster(false)" title="전국 223개소 전체 기본정보 엑셀 다운로드">
                 <span>📥</span> <span>관측시설 기본정보 엑셀 (.xlsx)</span>
               </button>
-              <button id="btn-stations-excel-import" class="btn btn-outline btn-sm" style="display:none; border-color:#7c3aed; color:#6d28d9; background:#f5f3ff; font-weight:700;" onclick="window.excelManager.triggerExcelUpload()" title="다운로드한 엑셀 또는 현황 엑셀(.xlsx) 수정본을 업로드하여 DB에 즉시 일괄 반영 (관리자 전용)">
+              <button id="btn-stations-excel-import" class="btn btn-outline btn-sm" style="display:none; border-color:#7c3aed; color:#6d28d9; background:#f5f3ff; font-weight:700;" onclick="window.excelManager.triggerSectionUpload('stations')" title="다운로드한 엑셀 또는 현황 엑셀(.xlsx) 수정본을 업로드하여 DB에 즉시 일괄 반영 (관리자 전용)">
                 <span>📤</span> <span>엑셀 밀어넣기</span>
               </button>
             </div>
@@ -484,24 +484,44 @@
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:0.5rem;">
             <div style="display:flex; gap:6px; background:#e2e8f0; padding:4px; border-radius:8px;">
               <button class="btn btn-primary btn-sm" id="btn-subtab-checklist" onclick="window.maintenanceHistoryManager.switchSubTab('checklist')">
-                📋 2026년 유지관리 과업 총괄
+                📋 연도별 유지관리 과업 (2026년)
               </button>
-              <button class="btn btn-outline btn-sm" id="btn-subtab-history" onclick="window.app.switchTab('error-ledger')">
-                📋 모니터링 조치 + 현장 유지관리 통합대장 (668건+) ➔
+              <button class="btn btn-outline btn-sm" id="btn-subtab-history" onclick="window.maintenanceHistoryManager.switchSubTab('history')">
+                📜 유지관리 조치 이력 대장
               </button>
             </div>
             <div style="display:flex; gap:6px;">
               <button class="btn btn-outline btn-sm" onclick="window.equipmentManager.openWorkModal()" style="font-weight:700; color:#047857; border-color:#6ee7b7; background:#ecfdf5;">
                 🛠️ 현장 유지관리·교체 등록
               </button>
-              <button class="btn btn-primary btn-sm" onclick="window.errorLedgerManager.openRegisterModal()">
-                ✍️ 모니터링 오류·조치 등록
+              <button class="btn btn-primary btn-sm" onclick="window.maintenanceHistoryManager.openCreateModal()">
+                ➕ 새 유지관리 조치 이력 등록
               </button>
             </div>
           </div>
 
-          <!-- SUBTAB 1: 2026 Checklist & Overview -->
+          <!-- SUBTAB 1: Annual Maintenance Checklist & Overview -->
           <div id="maint-subtab-checklist">
+            <!-- Annual Year Selector & Management Bar -->
+            <div class="card" style="margin-bottom: 1rem; border-left: 4px solid #1e3a8a;">
+              <div class="card-body" style="padding: 0.85rem 1.15rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                  <span style="font-weight:800; font-size:0.9rem; color:#0f172a;">📅 관리 연도 선택:</span>
+                  <div id="maint-year-pills" style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm" style="background:#1e3a8a; color:#fff; font-weight:800;">📅 2026년</button>
+                  </div>
+                </div>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="window.maintenanceManager.openYearTasksConfigModal()" style="font-weight:700; border-color:#1e3a8a; color:#1e3a8a;">
+                    ⚙️ 이 연도 과업 항목 관리
+                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="window.maintenanceManager.openCreateYearModal()" style="font-weight:700; background:#047857; border-color:#047857;">
+                    ➕ 새 연도 과업 생성
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <!-- Top KPI Summary Cards -->
             <div class="kpi-grid">
               <div class="kpi-card">
@@ -509,15 +529,15 @@
                 <div class="kpi-content">
                   <div class="kpi-label">유지관리 관리 대상 지점</div>
                   <div class="kpi-value" id="kpi-maint-total-stations">176개소</div>
-                  <div class="kpi-sub">전국 4대 권역 운영시설</div>
+                  <div class="kpi-sub">선택 연도 과업 배정 시설</div>
                 </div>
               </div>
               <div class="kpi-card">
                 <div class="kpi-icon amber">🛠️</div>
                 <div class="kpi-content">
-                  <div class="kpi-label">2026년 총 조치 필요 과업</div>
+                  <div class="kpi-label" id="kpi-maint-year-label">2026년 총 조치 필요 과업</div>
                   <div class="kpi-value" id="kpi-maint-total-tasks">로딩중...</div>
-                  <div class="kpi-sub">18종 유지관리 과업 총합</div>
+                  <div class="kpi-sub" id="kpi-maint-task-count-sub">19종 유지관리 과업 총합</div>
                 </div>
               </div>
               <div class="kpi-card">
@@ -532,23 +552,23 @@
                 <div class="kpi-icon blue">🏢</div>
                 <div class="kpi-content">
                   <div class="kpi-label">과업 수행 주체</div>
-                  <div class="kpi-value" style="font-size:1.15rem; font-weight:800; color:#1e3a8a;">
-                    RNS <span style="font-size:0.85rem; font-weight:600; color:#b45309;">(용역사)</span> + 기술원
+                  <div class="kpi-value" id="kpi-maint-contractor" style="font-size:1.1rem; font-weight:800; color:#1e3a8a;">
+                    RNS(용역사) + 기술원
                   </div>
-                  <div class="kpi-sub">용역사 이행 과업 및 자체 점검</div>
+                  <div class="kpi-sub">연도별 과업 수행 체계</div>
                 </div>
               </div>
             </div>
 
-            <!-- Section: 18 Maintenance Task Cards -->
+            <!-- Section: Dynamic Annual Maintenance Task Cards -->
             <div class="card" style="margin-bottom: 1.5rem;">
               <div class="card-header" style="background:#f8fafc; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                <div class="card-title">
+                <div class="card-title" id="maint-overview-year-title">
                   <span>🛠️</span> 2026년 유지관리 과업별 조치 현황 (카드를 클릭하면 대상 지점만 즉시 필터링됩니다)
                 </div>
                 <div style="display:flex; gap:6px;">
                   <button class="btn btn-outline btn-sm" onclick="window.maintenanceManager.filterByTask('all')">전체 과업 보기</button>
-                  <button class="btn btn-primary btn-sm" onclick="window.maintenanceManager.openMaintEditModal()">➕ 과업 직접 입력 / 신규 등록</button>
+                  <button class="btn btn-primary btn-sm" onclick="window.maintenanceManager.openMaintEditModal()">➕ 지점별 과업 입력 / 수정</button>
                 </div>
               </div>
               <div class="card-body">
@@ -1584,82 +1604,213 @@
         <section class="view-panel" id="view-settings">
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap:1.5rem;">
             
-            <!-- Excel Master Pack & Tab Exports Card (Full Width) -->
+            <!-- Sectioned Excel Download & Upload Center (Full Width) -->
             <div class="card" style="grid-column: 1 / -1; border-top: 4px solid #1e3a8a;">
-              <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
-                <div class="card-title"><span style="font-size:1.2rem;">📑</span> <span>2026년 자동유량관측시설 표준 서식 엑셀(.xlsx) 내보내기</span></div>
-                <span class="badge badge-blue">서식/헤더색상/열너비 자동최적화 적용</span>
+              <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                <div class="card-title"><span style="font-size:1.25rem;">📑</span> <span>섹션별 표준 서식 엑셀(.xlsx) 다운로드 &amp; 전용 밀어넣기 센터</span></div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <span class="badge badge-blue">헤더 색상구분 · 셀 테두리 · 자동필터 적용</span>
+                  <span class="badge badge-green">섹션별 양식 엄격 검증 · 중복 자동방지</span>
+                </div>
               </div>
               <div class="card-body">
-                <p style="font-size:0.88rem; color:#475569; margin-bottom:1.25rem; line-height:1.5;">
-                  시스템에 축적된 모든 데이터(시설 제원, 유지관리 18개 과업 현황, 현장 조치 이력 로그, 유속계 검정, 일정표)를 
-                  <b>열 헤더 색상구분(#1E3A8A / #047857), 셀 테두리, 상태별 하이라이트(초록/노랑/빨강), 한글 열 너비 자동 최적화</b>가 적용된 전문가용 엑셀 통합 문서로 즉시 내려받습니다.
-                </p>
+                <!-- Shared Hidden Excel File Input -->
+                <input type="file" id="excel-file-input" accept=".xlsx, .xls" style="display:none;">
 
-                <!-- Big Master Pack Button (Admin Only) -->
-                <div id="setting-admin-masterpack" style="background:linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%); padding:1.25rem; border-radius:10px; color:#fff; display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">
+                <!-- Color Legend & Guide Banner -->
+                <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:0.85rem 1.1rem; margin-bottom:1.25rem; font-size:0.83rem; color:#334155; line-height:1.6;">
+                  <div style="font-weight:800; color:#0f172a; margin-bottom:4px;">💡 안전한 엑셀 다운로드 · 수정 · 밀어넣기 원칙</div>
                   <div>
-                    <div style="font-size:1.05rem; font-weight:800; margin-bottom:0.25rem; display:flex; align-items:center; gap:0.5rem;">
-                      <span>📦</span> 2026년 전국 자동유량관측시설 종합 통합 마스터팩 (.xlsx) <span class="badge" style="background:rgba(255,255,255,0.2); color:#fff; font-size:0.7rem;">관리자 전용</span>
-                    </div>
-                    <div style="font-size:0.8rem; color:#bfdbfe;">
-                      5개 핵심 시트(시설제원 + 18과업현황 + 조치이력대장 + 검정현황 + 업무일정표)가 일괄 수록된 원클릭 종합 보고서
-                    </div>
+                    1. 각 섹션의 <b>[📥 양식·현황 다운로드]</b>로 내려받은 엑셀에는
+                    <span style="display:inline-block; background:#475569; color:#fff; padding:1px 6px; border-radius:4px; font-size:0.75rem; font-weight:700;">회색 헤더 (식별키·수정불가)</span> 와
+                    <span style="display:inline-block; background:#1d4ed8; color:#fff; padding:1px 6px; border-radius:4px; font-size:0.75rem; font-weight:700;">파랑/초록/보라 헤더 (수정가능)</span> 가 색상 및 테두리로 명확히 구분되어 있습니다.<br>
+                    2. 수정한 파일은 <b>반드시 동일한 섹션의 [📤 밀어넣기] 버튼</b>으로 업로드하세요. 다른 섹션의 엑셀을 잘못 올릴 경우 시스템이 헤더를 검증하여 오반영을 원천 차단합니다.
                   </div>
-                  <button class="btn btn-sm" style="background:#fff; color:#1e3a8a; font-weight:800; border:none; padding:0.6rem 1.25rem; white-space:nowrap; box-shadow:0 2px 4px rgba(0,0,0,0.15);" onclick="window.excelManager.exportMasterPack()">
-                    <span>📥</span> <span>마스터팩 일괄 다운로드</span>
-                  </button>
                 </div>
 
                 <!-- Regular User Notice -->
-                <div id="setting-user-excel-notice" style="display:none; padding:0.9rem 1.1rem; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; margin-bottom:1.25rem; font-size:0.85rem; color:#166534;">
-                  ℹ️ <b>일반 사용자 안내</b>: 각 업무 화면(관측시설 목록, 유지관리 과업, 유속계 검정, 업무일정표)에 접속하시면 해당 화면 상단의 <b>[📥 엑셀 다운로드]</b> 버튼을 통해 필요한 데이터를 직접 내려받으실 수 있습니다.
+                <div id="setting-user-excel-notice" style="display:none; padding:0.85rem 1.1rem; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; margin-bottom:1.25rem; font-size:0.84rem; color:#166534;">
+                  ℹ️ <b>일반 사용자 안내</b>: 모든 섹션의 서식 적용 엑셀 다운로드는 자유롭게 이용하실 수 있으며, <b>엑셀 일괄 밀어넣기(DB 반영)</b> 버튼은 최고 관리자(admin) 계정 로그인 시 활성화됩니다.
                 </div>
 
-                <!-- Individual Module Exports Grid -->
-                <div style="font-size:0.82rem; font-weight:700; color:#64748b; margin-bottom:0.6rem;">
-                  📌 모듈별 개별 서식 엑셀 다운로드 (단일 시트)
-                </div>
-                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:0.75rem;">
-                  <button class="btn btn-outline btn-sm" style="justify-content:flex-start; text-align:left; padding:0.65rem 0.85rem;" onclick="window.excelManager.exportStationsMaster(false)">
-                    <span>🏢</span> <span><b>1. 관측시설 기본정보 대장</b> (223개소)</span>
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="justify-content:flex-start; text-align:left; padding:0.65rem 0.85rem;" onclick="window.excelManager.exportMaintenanceChecklist()">
-                    <span>📋</span> <span><b>2. 18개 과업 현황표</b> (176개소)</span>
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="justify-content:flex-start; text-align:left; padding:0.65rem 0.85rem;" onclick="window.excelManager.exportMaintenanceHistory(false)">
-                    <span>📜</span> <span><b>3. 유지관리 조치 이력 대장</b></span>
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="justify-content:flex-start; text-align:left; padding:0.65rem 0.85rem;" onclick="window.excelManager.exportCalibration()">
-                    <span>🎯</span> <span><b>4. 유속계 검정 현황 대장</b> (30개소)</span>
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="justify-content:flex-start; text-align:left; padding:0.65rem 0.85rem;" onclick="window.excelManager.exportSchedules()">
-                    <span>📅</span> <span><b>5. 업무/현장점검 일정표</b></span>
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="justify-content:flex-start; text-align:left; padding:0.65rem 0.85rem;" onclick="window.excelManager.exportLogs(false)">
-                    <span>🛡️</span> <span><b>6. 관리자 작업 감사 로그</b></span>
-                  </button>
-                </div>
-              </div>
-            </div>
+                <!-- 5 Uploadable Domain Sections Grid -->
+                <div id="setting-admin-excel-import" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:1rem; margin-bottom:1.25rem;">
 
-            <!-- Excel Sync & Upload Card -->
-            <div class="card">
-              <div class="card-header">
-                <div class="card-title"><span>📤</span> 엑셀 수동 수정본 일괄 밀어넣기/반영 (관리자 전용)</div>
-              </div>
-              <div class="card-body">
-                <p style="font-size:0.85rem; color:#475569; margin-bottom:1rem; line-height:1.45;">
-                  시스템에서 다운로드한 <b>관측시설 기본정보 엑셀 / 종합 마스터팩(.xlsx)</b> 또는 <b>원본 현황 엑셀(.xlsx)</b>에서 관측소명, 주소, 유속계 형식·대수, <b>이중화 지점</b>, <b>EWSV 무선지점</b>, <b>태양광 설치 지점</b> 등을 수정한 뒤 업로드하면,
-                  시스템이 열을 자동 분석하여 <b>데이터베이스에 동일 형식으로 즉시 일괄 밀어넣기(반영)</b>합니다.
-                  <br><span style="font-size:0.78rem; color:#64748b;">* 전체 목록 엑셀뿐 아니라 필터 추출된 부분 엑셀(.xlsx)을 수정해 업로드해도 해당 지점만 안전하게 반영됩니다.</span>
-                </p>
+                  <!-- SECTION 1: 관측시설 기본정보 -->
+                  <div style="border:1px solid #bfdbfe; border-top:3px solid #1e3a8a; border-radius:10px; padding:1.05rem; background:#ffffff; display:flex; flex-direction:column; justify-content:space-between; gap:0.75rem;">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <span style="font-weight:800; font-size:0.95rem; color:#1e3a8a;">🏢 섹션 1 · 관측시설 기본정보 (223개소)</span>
+                        <span class="badge badge-blue" style="font-size:0.7rem;">다운로드 + 밀어넣기</span>
+                      </div>
+                      <p style="font-size:0.8rem; color:#475569; margin:0; line-height:1.5;">
+                        관측소명, 주소, 좌표(DMS/십진수), 유속계 형식·수량, <b>이중화·EWSV무선·태양광·RV박스</b> 등 기본 제원을 일괄 관리합니다.<br>
+                        <span style="color:#64748b; font-size:0.75rem;">• 식별키: 연번 / 지점코드 (부분 필터 엑셀 수정본도 안전 반영)</span>
+                      </p>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                      <button class="btn btn-outline btn-sm" style="flex:1; justify-content:center; font-weight:700; border-color:#1e3a8a; color:#1e3a8a;" onclick="window.excelManager.exportStationsMaster(false)">
+                        📥 기본정보 양식 다운로드
+                      </button>
+                      <button class="btn btn-primary btn-sm admin-excel-upload-btn" style="flex:1; justify-content:center; font-weight:700;" onclick="window.excelManager.triggerSectionUpload('stations')">
+                        📤 섹션 1 밀어넣기
+                      </button>
+                    </div>
+                  </div>
 
-                <div id="setting-admin-excel-import" style="position:relative;">
-                  <input type="file" id="excel-file-input" accept=".xlsx, .xls" style="display:none;">
-                  <button class="btn btn-primary" style="width:100%; font-weight:700;" onclick="window.excelManager.triggerExcelUpload()">
-                    <span>📤</span> <span>수정된 엑셀 파일 선택 및 데이터 일괄 밀어넣기</span>
-                  </button>
+                  <!-- SECTION 2: 9대 설비 장비 통합 대장 (1파일 4시트) -->
+                  <div style="border:1px solid #c7d2fe; border-top:3px solid #4338ca; border-radius:10px; padding:1.05rem; background:#ffffff; display:flex; flex-direction:column; justify-content:space-between; gap:0.75rem;">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <span style="font-weight:800; font-size:0.95rem; color:#3730a3;">📦 섹션 2 · 9대 설비 장비 통합 대장 (1파일 4시트)</span>
+                        <span class="badge badge-purple" style="font-size:0.7rem;">사전 Diff 검증 지원</span>
+                      </div>
+                      <p style="font-size:0.8rem; color:#475569; margin:0; line-height:1.5;">
+                        <b>단일 통합 엑셀</b>에 ①전체장비 마스터(수정가능) + ②수리이력 + ③현장조치·교체이력 + ④9대설비 집계를 함께 담습니다.<br>
+                        <span style="color:#64748b; font-size:0.75rem;">• 시트1의 품목/모델/규격/S/N/자산/운영상태/내용연수/검정일·성적서 수정 후 그대로 업로드</span>
+                      </p>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                      <button class="btn btn-outline btn-sm" style="flex:1; justify-content:center; font-weight:700; border-color:#4338ca; color:#3730a3;" onclick="window.equipmentManager.downloadBulkTemplate()">
+                        📥 장비 통합대장(4시트)
+                      </button>
+                      <button class="btn btn-primary btn-sm admin-excel-upload-btn" style="flex:1; justify-content:center; font-weight:700; background:#4338ca; border-color:#4338ca;" onclick="window.excelManager.triggerSectionUpload('equipment')">
+                        📤 섹션 2 밀어넣기 (검증)
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- SECTION 3: 연도별 유지관리 과업 & 정도검정 -->
+                  <div style="border:1px solid #a7f3d0; border-top:3px solid #047857; border-radius:10px; padding:1.05rem; background:#ffffff; display:flex; flex-direction:column; justify-content:space-between; gap:0.75rem;">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <span style="font-weight:800; font-size:0.95rem; color:#065f46;">🛠️ 섹션 3 · 연도별 유지관리 과업 &amp; 검정</span>
+                        <span class="badge badge-green" style="font-size:0.7rem;">연도 자동인식</span>
+                      </div>
+                      <p style="font-size:0.8rem; color:#475569; margin:0; line-height:1.5;">
+                        ① <b>선택 연도 과업 현황표</b>(완료/대기/-, 시트명 연도 자동 인식)와 ② <b>유속계 정도검정 대장</b>을 각각 갱신합니다.
+                      </p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:0.45rem;">
+                      <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-outline btn-sm" style="flex:1; justify-content:center; font-weight:700; border-color:#047857; color:#065f46;" onclick="window.excelManager.exportMaintenanceChecklist()">
+                          📥 연도별 과업 양식
+                        </button>
+                        <button class="btn btn-sm admin-excel-upload-btn" style="flex:1; justify-content:center; font-weight:700; background:#047857; color:#fff; border:none;" onclick="window.excelManager.triggerSectionUpload('maintenance_tasks')">
+                          📤 연도별 과업 밀어넣기
+                        </button>
+                      </div>
+                      <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-outline btn-sm" style="flex:1; justify-content:center; font-weight:700; border-color:#6b21a8; color:#6b21a8;" onclick="window.excelManager.exportCalibration()">
+                          📥 검정대장 양식
+                        </button>
+                        <button class="btn btn-sm admin-excel-upload-btn" style="flex:1; justify-content:center; font-weight:700; background:#6b21a8; color:#fff; border:none;" onclick="window.excelManager.triggerSectionUpload('calibration')">
+                          📤 검정대장 밀어넣기
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- SECTION 4: 모니터링 오류대장 & 현장 유지관리 조치이력 -->
+                  <div style="border:1px solid #fde68a; border-top:3px solid #d97706; border-radius:10px; padding:1.05rem; background:#ffffff; display:flex; flex-direction:column; justify-content:space-between; gap:0.75rem;">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <span style="font-weight:800; font-size:0.95rem; color:#92400e;">📋 섹션 4 · 모니터링 오류 &amp; 조치이력 대장</span>
+                        <span class="badge badge-amber" style="font-size:0.7rem;">ID 수정 + 중복방지</span>
+                      </div>
+                      <p style="font-size:0.8rem; color:#475569; margin:0; line-height:1.5;">
+                        <b>이력ID(회색 열)</b>를 유지해 올리면 기존 행이 수정되고, 빈칸으로 추가하면 신규 등록됩니다. (동일 행 중복 등록 자동 방지)
+                      </p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:0.45rem;">
+                      <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-outline btn-sm" style="flex:1; justify-content:center; font-weight:700; border-color:#1d4ed8; color:#1d4ed8;" onclick="window.errorLedgerManager.exportExcel()">
+                          📥 통합이력(5시트)
+                        </button>
+                        <button class="btn btn-sm admin-excel-upload-btn" style="flex:1; justify-content:center; font-weight:700; background:#1d4ed8; color:#fff; border:none;" onclick="window.excelManager.triggerSectionUpload('monitoring_logs')">
+                          📤 모니터링대장 밀어넣기
+                        </button>
+                      </div>
+                      <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-outline btn-sm" style="flex:1; justify-content:center; font-weight:700; border-color:#b45309; color:#92400e;" onclick="window.excelManager.exportMaintenanceHistory(false)">
+                          📥 유지관리 조치이력
+                        </button>
+                        <button class="btn btn-sm admin-excel-upload-btn" style="flex:1; justify-content:center; font-weight:700; background:#d97706; color:#fff; border:none;" onclick="window.excelManager.triggerSectionUpload('maintenance_history')">
+                          📤 유지관리이력 밀어넣기
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- SECTION 5: 지점별 담당팀 · 지점담당자 -->
+                  <div style="border:1px solid #99f6e4; border-top:3px solid #0f766e; border-radius:10px; padding:1.05rem; background:#ffffff; display:flex; flex-direction:column; justify-content:space-between; gap:0.75rem;">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <span style="font-weight:800; font-size:0.95rem; color:#115e59;">👥 섹션 5 · 지점별 담당팀 · 지점담당자</span>
+                        <span class="badge badge-green" style="font-size:0.7rem;">인사이동 일괄반영</span>
+                      </div>
+                      <p style="font-size:0.8rem; color:#475569; margin:0; line-height:1.5;">
+                        전국 223개 관측소의 수계별 <b>담당팀(숫자)</b>과 <b>지점담당자 성명</b>을 엑셀에서 일괄 편집하여 즉시 반영합니다.<br>
+                        <span style="color:#64748b; font-size:0.75rem;">• 반영 시 모니터링 조치 화면 및 지점 종합대장에 즉시 연동</span>
+                      </p>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                      <button class="btn btn-outline btn-sm" style="flex:1; justify-content:center; font-weight:700; border-color:#0f766e; color:#115e59;" onclick="window.errorLedgerManager.exportStationAssignmentsExcel()">
+                        📥 담당자 양식 다운로드
+                      </button>
+                      <button class="btn btn-sm admin-excel-upload-btn" style="flex:1; justify-content:center; font-weight:700; background:#0f766e; color:#fff; border:none;" onclick="window.excelManager.triggerSectionUpload('station_assignments')">
+                        📤 섹션 5 밀어넣기
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- SECTION 6: 조회·보고 전용 리포트 다운로드 -->
+                  <div style="border:1px solid #cbd5e1; border-top:3px solid #334155; border-radius:10px; padding:1.05rem; background:#f8fafc; display:flex; flex-direction:column; justify-content:space-between; gap:0.75rem;">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <span style="font-weight:800; font-size:0.95rem; color:#1e293b;">📊 섹션 6 · 통계 · 일정 · 감사 리포트</span>
+                        <span class="badge badge-gray" style="font-size:0.7rem;">조회/보고 전용</span>
+                      </div>
+                      <p style="font-size:0.8rem; color:#475569; margin:0; line-height:1.5;">
+                        보고서 작성 및 현황 공유용 서식 적용 엑셀을 즉시 내려받습니다. (장비 교체이력 · 장비 통계 · 일정표 · 감사로그)
+                      </p>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.45rem;">
+                      <button class="btn btn-outline btn-sm" style="justify-content:center; font-weight:600; background:#fff;" onclick="window.equipmentManager.exportActionsExcel()">
+                        🔧 장비 교체·조치이력
+                      </button>
+                      <button class="btn btn-outline btn-sm" style="justify-content:center; font-weight:600; background:#fff;" onclick="window.equipmentManager.exportDashboardSummaryExcel()">
+                        📈 장비 대시보드 통계
+                      </button>
+                      <button class="btn btn-outline btn-sm" style="justify-content:center; font-weight:600; background:#fff;" onclick="window.excelManager.exportSchedules()">
+                        📅 업무·점검 일정표
+                      </button>
+                      <button class="btn btn-outline btn-sm" style="justify-content:center; font-weight:600; background:#fff;" onclick="window.excelManager.exportLogs(false)">
+                        🛡️ 관리자 작업 감사로그
+                      </button>
+                    </div>
+                  </div>
+
+                </div>
+
+                <!-- Big Master Pack Banner (Admin Only) -->
+                <div id="setting-admin-masterpack" style="background:linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%); padding:1.15rem 1.35rem; border-radius:10px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">
+                  <div>
+                    <div style="font-size:1rem; font-weight:800; margin-bottom:0.2rem; display:flex; align-items:center; gap:0.5rem;">
+                      <span>📦</span> 2026년 전국 자동유량관측시설 종합 통합 마스터팩 (.xlsx) <span class="badge" style="background:rgba(255,255,255,0.2); color:#fff; font-size:0.7rem;">관리자 전용</span>
+                    </div>
+                    <div style="font-size:0.79rem; color:#bfdbfe;">
+                      6개 핵심 시트(시설제원 + 18과업현황 + 유지관리이력 + 정도검정 + 업무일정표 + 감사로그) 일괄 다운로드 및 다중시트 통합 밀어넣기
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button class="btn btn-sm" style="background:#fff; color:#1e3a8a; font-weight:800; border:none; padding:0.55rem 1.1rem; white-space:nowrap;" onclick="window.excelManager.exportMasterPack()">
+                      <span>📥</span> <span>마스터팩 다운로드</span>
+                    </button>
+                    <button class="btn btn-sm admin-excel-upload-btn" style="background:rgba(255,255,255,0.18); color:#fff; font-weight:700; border:1px solid rgba(255,255,255,0.45); padding:0.55rem 1.1rem; white-space:nowrap;" onclick="window.excelManager.triggerSectionUpload('auto')">
+                      <span>📤</span> <span>마스터팩 통합 밀어넣기</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2110,12 +2261,12 @@
                   📡 실시간 이상 감지 현황
                 </button>
                 <button type="button" id="mon-subtab-btn-ledger" class="btn btn-sm" onclick="window.errorLedgerManager.switchMonitorSubTab('ledger')" style="background:rgba(255,255,255,0.15); color:#ffffff; font-weight:700; border:1px solid rgba(255,255,255,0.3); padding:7px 16px; border-radius:8px; display:inline-flex; align-items:center; gap:6px;">
-                  <span>📋 모니터링·유지관리 통합 이력 대장 (지점별 통합조회)</span>
+                  <span>📋 모니터링 조치·오류관리대장</span>
                   <span id="mon-ledger-unresolved-badge" style="background:#ef4444; color:#ffffff; font-size:0.72rem; padding:1px 7px; border-radius:999px; font-weight:800;">미종료 15</span>
                 </button>
               </div>
               <div style="font-size:0.78rem; color:#dbeafe;">
-                💡 관측소를 선택하면 해당 지점의 <b>[🛰️ 모니터링 조치·오류]</b>와 <b>[🛠️ 현장 유지관리·부품교체]</b> 이력을 한눈에 교차 확인할 수 있습니다.
+                💡 지점별 <b>[🛰️ 모니터링 조치]</b>와 <b>[🛠️ 현장 유지관리]</b> 통합 이력은 <b>관측지점 상세 제원</b> 화면에서 함께 조회할 수 있습니다.
               </div>
             </div>
           </div>
@@ -2266,38 +2417,27 @@
           </div>
 
           <!-- ========================================================= -->
-          <!-- SUB-VIEW 2: 모니터링·유지관리 통합 이력 대장 (지점별 통합조회 & 분류별 대장) -->
+          <!-- SUB-VIEW 2: 모니터링 조치·오류관리대장 (전용) -->
           <!-- ========================================================= -->
           <div id="monitor-subview-ledger" style="display:none;">
-            <!-- 0. Unified History Mode Bar & Quick Station Picker -->
-            <div class="card" style="margin-bottom: 1rem; padding: 1rem 1.25rem; border: 1px solid #cbd5e1; border-radius: 12px; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%); box-shadow: 0 2px 6px rgba(15,23,42,0.04);">
+            <!-- 0. Display Mode Switcher & Station Focus Bar -->
+            <div class="card" style="margin-bottom: 1rem; padding: 0.9rem 1.25rem; border: 1px solid #cbd5e1; border-radius: 12px; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%); box-shadow: 0 2px 6px rgba(15,23,42,0.04);">
               <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.85rem;">
-                <!-- Mode Switcher Tabs -->
-                <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                  <span style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-right:4px;">🗂️ 이력 보기 모드:</span>
-                  <button type="button" id="err-mode-btn-unified" class="btn btn-sm" onclick="window.errorLedgerManager.setHistoryViewMode('UNIFIED')" style="background:#1e3a8a; color:#ffffff; font-weight:800; border:none; padding:7px 14px; border-radius:8px; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 4px rgba(30,58,138,0.2);">
-                    <span>🔗 전체 통합 타임라인 (모니터링+유지관리)</span>
-                    <span id="err-mode-count-unified" style="background:rgba(255,255,255,0.22); color:#ffffff; font-size:0.73rem; padding:1px 7px; border-radius:999px;">668</span>
-                  </button>
-                  <button type="button" id="err-mode-btn-monitoring" class="btn btn-sm" onclick="window.errorLedgerManager.setHistoryViewMode('MONITORING')" style="background:#ffffff; color:#334155; font-weight:700; border:1px solid #cbd5e1; padding:7px 14px; border-radius:8px; display:inline-flex; align-items:center; gap:6px;">
-                    <span>🛰️ 모니터링 조치·오류대장</span>
-                    <span id="err-mode-count-monitoring" style="background:#fee2e2; color:#b91c1c; font-size:0.73rem; padding:1px 7px; border-radius:999px; font-weight:800;">370</span>
-                  </button>
-                  <button type="button" id="err-mode-btn-maintenance" class="btn btn-sm" onclick="window.errorLedgerManager.setHistoryViewMode('MAINTENANCE')" style="background:#ffffff; color:#334155; font-weight:700; border:1px solid #cbd5e1; padding:7px 14px; border-radius:8px; display:inline-flex; align-items:center; gap:6px;">
-                    <span>🛠️ 현장 유지관리·장비교체 이력</span>
-                    <span id="err-mode-count-maintenance" style="background:#dcfce7; color:#15803d; font-size:0.73rem; padding:1px 7px; border-radius:999px; font-weight:800;">298</span>
-                  </button>
+                <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
+                  <span style="font-size:0.95rem; font-weight:800; color:#0f172a;">🛰️ 모니터링 조치·오류관리대장</span>
+                  <span id="err-mode-count-monitoring" style="background:#fee2e2; color:#b91c1c; font-size:0.76rem; padding:2px 9px; border-radius:999px; font-weight:800;">370건</span>
+                  <span style="font-size:0.76rem; color:#64748b;">(유지관리 현장 이력은 [유지관리 과업 &gt; 조치 이력 대장]에서 별도 관리)</span>
                 </div>
 
                 <!-- Display Mode Switcher: Timeline vs Station Grouped Summary -->
                 <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; justify-content:flex-end;">
                   <span style="font-size:0.82rem; font-weight:800; color:#475569; margin-right:2px;">🖥️ 화면 보기:</span>
                   <button type="button" id="err-view-btn-timeline" class="btn btn-sm" onclick="window.errorLedgerManager.setDisplayViewMode('TIMELINE')" style="background:#1e3a8a; color:#ffffff; font-weight:800; border:none; padding:6px 13px; border-radius:7px; display:inline-flex; align-items:center; gap:5px; box-shadow:0 2px 4px rgba(30,58,138,0.2);">
-                    <span>📋 건별 조치 타임라인</span>
+                    <span>📋 건별 모니터링 조치 목록</span>
                   </button>
-                  <button type="button" id="err-view-btn-stations" class="btn btn-sm" onclick="window.errorLedgerManager.setDisplayViewMode('STATION_SUMMARY')" style="background:#ffffff; color:#334155; font-weight:700; border:1px solid #cbd5e1; padding:6px 13px; border-radius:7px; display:inline-flex; align-items:center; gap:5px;" title="지점별 총 조치건수, 모니터링/유지관리 내역, 미종료 현황을 151개 지점별로 한눈에 요약 집계">
-                    <span>🏢 지점별 종합 현황 대장</span>
-                    <span id="err-view-badge-stations" style="background:#dbeafe; color:#1e40af; font-size:0.72rem; padding:1px 6px; border-radius:999px; font-weight:800;">151개소</span>
+                  <button type="button" id="err-view-btn-stations" class="btn btn-sm" onclick="window.errorLedgerManager.setDisplayViewMode('STATION_SUMMARY')" style="background:#ffffff; color:#334155; font-weight:700; border:1px solid #cbd5e1; padding:6px 13px; border-radius:7px; display:inline-flex; align-items:center; gap:5px;" title="지점별 모니터링 조치건수와 미종료 오류 현황을 요약 집계">
+                    <span>🏢 지점별 오류 현황 대장</span>
+                    <span id="err-view-badge-stations" style="background:#dbeafe; color:#1e40af; font-size:0.72rem; padding:1px 6px; border-radius:999px; font-weight:800;">0개소</span>
                   </button>
                 </div>
               </div>
@@ -2310,8 +2450,8 @@
                   <span id="err-active-station-stats" style="font-size:0.78rem; font-weight:700; color:#334155; background:#ffffff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:4px;">-</span>
                 </div>
                 <div style="display:flex; gap:6px;">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="window.errorLedgerManager.openFocusedStationTimelineModal()" style="font-size:0.75rem; padding:3px 9px; color:#0f766e; border-color:#5eead4; background:#f0fdfa; font-weight:700;">
-                    📜 이 지점 타임라인 카드창 열기
+                  <button type="button" class="btn btn-outline btn-sm" onclick="window.errorLedgerManager.openFocusedStationDetailModal()" style="font-size:0.75rem; padding:3px 9px; color:#0f766e; border-color:#5eead4; background:#f0fdfa; font-weight:700;">
+                    🔍 관측지점 제원 (통합이력 보기)
                   </button>
                   <button type="button" class="btn btn-sm" onclick="window.errorLedgerManager.clearStationFocus()" style="font-size:0.75rem; padding:3px 9px; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; font-weight:800; border-radius:5px;">
                     ✕ 전체 지점으로 돌아가기
@@ -2322,13 +2462,13 @@
 
             <!-- TIMELINE VIEW WRAPPER -->
             <div id="err-timeline-view-wrapper">
-            <!-- 1. Top Summary & Actor Assignment Tracking KPI Cards -->
-            <div class="kpi-grid" style="margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));">
-              <div class="kpi-card" style="cursor:pointer; border-left:4px solid #1e3a8a;" onclick="window.errorLedgerManager.setHistoryViewMode('UNIFIED')">
-                <div class="kpi-icon blue">🔗</div>
+            <!-- 1. Top Summary & Actor Assignment Tracking KPI Cards (Monitoring Only) -->
+            <div class="kpi-grid" style="margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
+              <div class="kpi-card" style="cursor:pointer; border-left:4px solid #2563eb;" onclick="window.errorLedgerManager.setQuickStatus('all')">
+                <div class="kpi-icon blue">🛰️</div>
                 <div class="kpi-info">
-                  <div class="kpi-value" id="err-kpi-unified-total">668건</div>
-                  <div class="kpi-label" id="err-kpi-unified-sub">모니터링 370 · 현장정비 298</div>
+                  <div class="kpi-value" id="err-kpi-total">370건</div>
+                  <div class="kpi-label" id="err-kpi-total-sub">모니터링 조치·오류대장 총계</div>
                 </div>
               </div>
 
@@ -2336,23 +2476,15 @@
                 <div class="kpi-icon red">🚨</div>
                 <div class="kpi-info">
                   <div class="kpi-value" id="err-kpi-unresolved" style="color:#dc2626;">15건</div>
-                  <div class="kpi-label" id="err-kpi-unresolved-sub">현재 미종료 오류 (높음 14건)</div>
+                  <div class="kpi-label" id="err-kpi-unresolved-sub">현재 미종료 오류</div>
                 </div>
               </div>
 
-              <div class="kpi-card" style="cursor:pointer; border-left:4px solid #2563eb;" onclick="window.errorLedgerManager.setHistoryViewMode('MONITORING')">
-                <div class="kpi-icon blue">🛰️</div>
+              <div class="kpi-card" style="cursor:pointer; border-left:4px solid #059669;" onclick="window.errorLedgerManager.setQuickStatus('종료')">
+                <div class="kpi-icon green">🏁</div>
                 <div class="kpi-info">
-                  <div class="kpi-value" id="err-kpi-total">370건</div>
-                  <div class="kpi-label" id="err-kpi-total-sub">모니터링 조치·오류대장</div>
-                </div>
-              </div>
-
-              <div class="kpi-card" style="cursor:pointer; border-left:4px solid #059669;" onclick="window.errorLedgerManager.setHistoryViewMode('MAINTENANCE')">
-                <div class="kpi-icon green">🛠️</div>
-                <div class="kpi-info">
-                  <div class="kpi-value" id="err-kpi-maint-total" style="color:#047857;">298건</div>
-                  <div class="kpi-label" id="err-kpi-maint-sub">현장 점검·부품교체 이력</div>
+                  <div class="kpi-value" id="err-kpi-done" style="color:#047857;">0건</div>
+                  <div class="kpi-label" id="err-kpi-done-sub">조치 종료 · 완료 건수</div>
                 </div>
               </div>
 
@@ -2407,10 +2539,7 @@
                     👥 지점 담당자 관리 (엑셀 업로드)
                   </button>
                   <button type="button" class="btn btn-outline btn-sm" onclick="window.errorLedgerManager.exportExcel()" style="color:#047857; border-color:#6ee7b7; background:#ecfdf5; font-weight:700;">
-                    📥 통합·조치내역 엑셀 다운로드 (.xlsx)
-                  </button>
-                  <button type="button" class="btn btn-outline btn-sm" onclick="window.equipmentManager.openWorkModal(window.errorLedgerManager.selectedStationId !== 'all' ? window.errorLedgerManager.selectedStationId : null)" style="color:#0f766e; border-color:#5eead4; background:#f0fdfa; font-weight:800;">
-                    🛠️ 현장 유지관리·교체 등록
+                    📥 모니터링 조치대장 엑셀 (.xlsx)
                   </button>
                   <button type="button" class="btn btn-primary btn-sm" onclick="window.errorLedgerManager.openRegisterModal(window.errorLedgerManager.getSelectedStationPrefill())" style="font-weight:800;">
                     ➕ 모니터링 오류·조치 등록
@@ -2443,7 +2572,6 @@
                     <option value="수문정보관리팀">💻 수문정보관리팀 (원격)</option>
                     <option value="AI품질팀">📊 AI품질팀 (유량·영점)</option>
                     <option value="인프라팀(자체)">🏢 수자원인프라팀 (자체)</option>
-                    <option value="현장정비(장비·부품)">🛠️ 현장정비 (장비·부품교체)</option>
                     <option value="기타/관망">📌 기타 / 운영참고</option>
                   </select>
 
@@ -2511,11 +2639,11 @@
                   <thead id="err-ledger-thead">
                     <tr>
                       <th style="width:46px; text-align:center;">No.</th>
-                      <th style="width:110px; text-align:center;">이력구분 · 일자</th>
+                      <th style="width:110px; text-align:center;">발생·조치 일자</th>
                       <th style="width:155px; text-align:left;">관측소 (권역·방식)</th>
                       <th style="width:105px; text-align:center;">지점 담당자</th>
-                      <th style="width:165px; text-align:left;">진단규칙 / 작업유형</th>
-                      <th style="width:155px; text-align:left;">추정원인 / 교체장비·부품</th>
+                      <th style="width:165px; text-align:left;">진단규칙 (Rule)</th>
+                      <th style="width:155px; text-align:left;">추정원인</th>
                       <th style="width:160px; text-align:left;">조치구분 · 실제 조치자</th>
                       <th style="width:95px; text-align:center;">상태 · 지속일</th>
                       <th style="text-align:left;">상세 조치내용 및 경과 (비고)</th>
@@ -2523,7 +2651,7 @@
                     </tr>
                   </thead>
                   <tbody id="err-ledger-tbody">
-                    <tr><td colspan="10" style="text-align:center; padding:3rem; color:#94a3b8;">통합 이력 데이터를 불러오는 중...</td></tr>
+                    <tr><td colspan="10" style="text-align:center; padding:3rem; color:#94a3b8;">모니터링 조치·오류 데이터를 불러오는 중...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -2561,7 +2689,7 @@
                   </div>
                   <div style="display:flex; gap:0.5rem; align-items:center;">
                     <button type="button" class="btn btn-outline btn-sm" onclick="window.errorLedgerManager.exportExcel()" style="color:#047857; border-color:#6ee7b7; background:#ecfdf5; font-weight:700;">
-                      📥 통합 대장 엑셀 다운로드 (.xlsx)
+                      📥 모니터링 대장 엑셀 (.xlsx)
                     </button>
                   </div>
                 </div>
@@ -2593,20 +2721,19 @@
                     <thead>
                       <tr>
                         <th style="width:42px; text-align:center;">순위</th>
-                        <th style="width:145px; text-align:left;">관측소명 (코드)</th>
+                        <th style="width:150px; text-align:left;">관측소명 (코드)</th>
                         <th style="width:110px; text-align:center;">수계 · 담당팀</th>
-                        <th style="width:70px; text-align:center;">측정방식</th>
+                        <th style="width:72px; text-align:center;">측정방식</th>
                         <th style="width:105px; text-align:center;">지점 담당자</th>
-                        <th style="width:80px; text-align:center;">총 이력</th>
-                        <th style="width:130px; text-align:center;">🛰️ 모니터링 조치</th>
-                        <th style="width:110px; text-align:center;">🛠️ 현장 유지관리</th>
+                        <th style="width:90px; text-align:center;">총 조치건수</th>
+                        <th style="width:110px; text-align:center;">미종료 현황</th>
                         <th style="width:95px; text-align:center;">최근 조치일자</th>
-                        <th style="min-width:180px; text-align:left;">최근 조치·오류 요약</th>
-                        <th style="width:150px; text-align:center;">이력 확인 및 액션</th>
+                        <th style="min-width:200px; text-align:left;">최근 조치·오류 요약</th>
+                        <th style="width:160px; text-align:center;">이력 확인 및 액션</th>
                       </tr>
                     </thead>
                     <tbody id="err-station-summary-tbody">
-                      <tr><td colspan="11" style="text-align:center; padding:3rem; color:#94a3b8;">지점별 종합 집계 데이터를 산출하는 중...</td></tr>
+                      <tr><td colspan="10" style="text-align:center; padding:3rem; color:#94a3b8;">지점별 모니터링 오류 집계 데이터를 산출하는 중...</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -3403,6 +3530,97 @@
   </div>
 
   <!-- 4. Maintenance Task Edit Modal (Direct Input & Modification) -->
+  <!-- Modal: Create New Annual Maintenance Year Plan -->
+  <div class="modal-backdrop" id="maint-create-year-modal">
+    <div class="modal-dialog" style="max-width: 540px;">
+      <div class="modal-header" style="background:linear-gradient(135deg, #065f46 0%, #047857 100%); color:#fff;">
+        <div class="modal-title" style="color:#fff;">➕ 새 연도 유지관리 과업 계획 생성</div>
+        <button class="modal-close" style="color:#fff;" onclick="window.maintenanceManager.closeCreateYearModal()">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:1rem;">
+        <div class="form-grid" style="grid-template-columns: 140px 1fr; gap:0.75rem;">
+          <div class="form-group">
+            <label class="form-label" style="font-weight:700;">대상 연도 *</label>
+            <input type="number" id="maint-new-year-input" class="form-input" value="2027" min="2020" max="2100" style="font-weight:800; font-size:1rem;">
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="font-weight:700;">수행 주체 / 용역사</label>
+            <input type="text" id="maint-new-year-contractor" class="form-input" value="RNS(용역사) + 기술원" placeholder="예: 용역사 + 기술원">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" style="font-weight:700;">초기 구성 방식 *</label>
+          <select id="maint-new-year-mode" class="form-select" style="font-weight:700;">
+            <option value="carryover" selected>🔄 전년도 과업 항목 복사 + 미완료 과업 자동 이월 (권장)</option>
+            <option value="copy_defs">📋 전년도 과업 항목만 복사 (대상 지점은 새로 지정)</option>
+            <option value="empty">✨ 빈 연도로 새로 시작 (과업 항목 직접 새로 구성)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" style="font-weight:700;">기준(복사/이월 원본) 연도</label>
+          <select id="maint-new-year-source" class="form-select"></select>
+        </div>
+
+        <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:0.75rem 0.9rem; font-size:0.8rem; color:#166534; line-height:1.5;">
+          💡 <b>미완료 과업 자동 이월</b>을 선택하면 기준 연도에서 아직 완료되지 않은(대기 중) 지점별 과업만 새 연도로 안전하게 복사되며, 기존 연도 데이터는 원본 그대로 보존됩니다.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="window.maintenanceManager.closeCreateYearModal()">취소</button>
+        <button class="btn btn-primary" style="background:#047857; border-color:#047857; font-weight:700;" onclick="window.maintenanceManager.submitCreateYear()">✅ 새 연도 과업 생성</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Configure Task Items for Selected Year -->
+  <div class="modal-backdrop" id="maint-year-config-modal">
+    <div class="modal-dialog" style="max-width: 920px;">
+      <div class="modal-header" style="background:linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%); color:#fff;">
+        <div class="modal-title" id="maint-year-cfg-title" style="color:#fff;">⚙️ 연도별 유지관리 과업 항목 관리</div>
+        <button class="modal-close" style="color:#fff;" onclick="window.maintenanceManager.closeYearTasksConfigModal()">✕</button>
+      </div>
+      <div class="modal-body" style="max-height:72vh; overflow-y:auto; display:flex; flex-direction:column; gap:1rem;">
+        <div class="form-grid" style="grid-template-columns: 1fr 1.5fr; gap:0.75rem; background:#f8fafc; padding:0.85rem; border-radius:8px; border:1px solid #e2e8f0;">
+          <div class="form-group" style="margin:0;">
+            <label class="form-label" style="font-weight:700; font-size:0.8rem;">수행 주체 / 용역사</label>
+            <input type="text" id="maint-year-cfg-contractor" class="form-input" placeholder="예: RNS(용역사) + 기술원">
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label" style="font-weight:700; font-size:0.8rem;">연도 비고 / 메모</label>
+            <input type="text" id="maint-year-cfg-memo" class="form-input" placeholder="해당 연도 유지관리 과업 특이사항">
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-size:0.84rem; font-weight:800; color:#1e293b;">📋 이 연도의 과업 항목 목록 (엑셀 다운로드/밀어넣기 열로 자동 연동)</div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.maintenanceManager.addYearConfigTaskRow()">➕ 새 과업 항목 추가</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 52px 135px 1.2fr 115px 1.5fr 36px; gap:6px; padding:0 8px; font-size:0.75rem; font-weight:700; color:#64748b;">
+          <div style="text-align:center;">아이콘</div>
+          <div>카테고리</div>
+          <div>과업명 *</div>
+          <div>기본 주체</div>
+          <div>설명</div>
+          <div style="text-align:center;">삭제</div>
+        </div>
+
+        <div id="maint-year-cfg-task-list" style="display:flex; flex-direction:column; gap:6px;">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
+        <button id="maint-year-cfg-delete-btn" class="btn btn-danger btn-sm" style="display:none;" onclick="window.maintenanceManager.deleteSelectedYearConfig()">🗑️ 이 연도 계획 삭제</button>
+        <div style="display:flex; gap:0.5rem; margin-left:auto;">
+          <button class="btn btn-outline" onclick="window.maintenanceManager.closeYearTasksConfigModal()">취소</button>
+          <button class="btn btn-primary" style="font-weight:700;" onclick="window.maintenanceManager.saveYearTasksConfig()">💾 이 연도 과업 항목 저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="maint-task-modal">
     <div class="modal-dialog modal-lg" style="max-width: 960px; width: 95vw; max-height: 92vh; display: flex; flex-direction: column;">
       <div class="modal-header">
