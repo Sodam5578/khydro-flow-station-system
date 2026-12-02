@@ -1146,7 +1146,7 @@ router.get("/monitoring-logs/unified", verifyToken, async (req, res) => {
         title: m.error_name || "",
         cause_or_part: m.cause_basis && m.cause_basis !== "-" ? m.cause_basis : (m.phenomenon || "-"),
         action_summary: m.action_request || "-",
-        actor_category: m.action_actor_category || "용역사(RNS)",
+        actor_category: m.action_actor_category || "유지관리 용역사",
         worker: m.actual_worker || "",
         discoverer: m.discoverer || "",
         status: m.error_status || "조치요청",

@@ -513,9 +513,11 @@ class MaintenanceHistoryManager {
             
             let actorBadge = "";
             if (item.actor_category?.includes("용역사") || item.actor_category?.includes("RNS")) {
-              actorBadge = `<span class="badge" style="background:#fef3c7; color:#92400e; font-size:0.68rem; font-weight:700;">용역사(RNS)</span>`;
-            } else if (item.actor_category?.includes("내부") || item.actor_category?.includes("담당팀")) {
-              actorBadge = `<span class="badge" style="background:#eff6ff; color:#1e40af; font-size:0.68rem; font-weight:700;">내부출장직</span>`;
+              actorBadge = `<span class="badge" style="background:#fef3c7; color:#92400e; font-size:0.68rem; font-weight:700;">🚚 유지관리 용역사</span>`;
+            } else if (item.actor_category?.includes("권역실") || item.actor_category?.includes("내부") || item.actor_category?.includes("담당팀")) {
+              actorBadge = `<span class="badge" style="background:#dcfce7; color:#047857; font-size:0.68rem; font-weight:700;">🏃 권역실 현장 대응 (권역실)</span>`;
+            } else if (item.actor_category?.includes("수자원기획실")) {
+              actorBadge = `<span class="badge" style="background:#eff6ff; color:#1e40af; font-size:0.68rem; font-weight:700;">🏢 수자원기획실</span>`;
             }
 
             const borderStyle = isMon && item.is_unresolved

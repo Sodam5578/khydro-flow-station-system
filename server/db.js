@@ -446,7 +446,7 @@ async function initDb() {
         phenomenon TEXT DEFAULT '결측',
         cause_basis TEXT DEFAULT '-',
         action_request TEXT DEFAULT '-',
-        action_actor_category TEXT DEFAULT '용역사(RNS)',
+        action_actor_category TEXT DEFAULT '유지관리 용역사',
         end_date TEXT DEFAULT '',
         duration_days INTEGER,
         memo TEXT DEFAULT '',
@@ -1866,14 +1866,58 @@ const dbService = {
     }
   },
 
+  _normalizeActorCategory(rawCategory, actionReq, memo) {
+    const raw = String(rawCategory || "").trim();
+    if (raw === "유지관리 용역사" || raw === "권역실 현장 대응 (권역실)" || raw === "수자원기획실") {
+      return raw;
+    }
+    if (/용역사|RNS|리버앤씨|유지관리업체|외부/i.test(raw)) {
+      return "유지관리 용역사";
+    }
+    if (/권역실|내부출장|내부직원|담당팀|담당직원|출장/i.test(raw)) {
+      return "권역실 현장 대응 (권역실)";
+    }
+    if (/수자원기획실|인프라팀|수문정보|AI품질/i.test(raw)) {
+      return "수자원기획실";
+    }
+    // 기타/관망 등 레거시 값 또는 빈 값은 조치요청·비고 문맥으로 3개 구분에 정확히 매핑
+    return this._classifyActorCategory(actionReq, memo);
+  },
+
   _classifyActorCategory(actionReq, memo) {
     const combined = `${actionReq || ""} ${memo || ""}`;
-    if (/유지관리업체|업체|RNS|리버앤씨/i.test(combined)) return "용역사(RNS)";
-    if (/수문정보|RVB/i.test(combined)) return "수문정보관리팀";
-    if (/AI품질팀/i.test(combined)) return "AI품질팀";
-    if (/담당팀|금강1팀|금강2팀|한강|낙동강|영산강|출장|현장 확인/i.test(combined)) return "내부출장직(담당팀)";
-    if (/인프라팀|원격점검|전송시스템|수위 영점|선조치/i.test(combined)) return "인프라팀(자체)";
-    return "기타/관망";
+    if (/유지관리업체|용역사|업체|RNS|리버앤씨/i.test(combined)) return "유지관리 용역사";
+    if (/담당직원 현장|담당팀|권역실|금강1팀|금강2팀|한강\d*팀|낙동강\d*팀|영산강\d*팀|출장|현장 확인/i.test(combined)) return "권역실 현장 대응 (권역실)";
+    return "수자원기획실";
+  },
+
+  async migrateMonitoringActorCategories() {
+    const rows = await new Promise((resolve, reject) => {
+      sqliteDb.all("SELECT id, action_actor_category, action_request, memo FROM monitoring_error_logs", [], (err, r) => err ? reject(err) : resolve(r || []));
+    });
+    const updates = [];
+    for (const r of rows) {
+      const norm = this._normalizeActorCategory(r.action_actor_category, r.action_request, r.memo);
+      if (r.action_actor_category !== norm) {
+        updates.push({ id: r.id, norm });
+      }
+    }
+    if (updates.length === 0) return 0;
+    await new Promise((resolve, reject) => {
+      sqliteDb.serialize(() => {
+        sqliteDb.run("BEGIN TRANSACTION");
+        const stmt = sqliteDb.prepare("UPDATE monitoring_error_logs SET action_actor_category = ? WHERE id = ?");
+        for (const u of updates) {
+          stmt.run(u.norm, u.id);
+        }
+        stmt.finalize((err) => {
+          if (err) sqliteDb.run("ROLLBACK", () => reject(err));
+          else sqliteDb.run("COMMIT", () => resolve());
+        });
+      });
+    });
+    console.log(`✅ [DB] Normalized ${updates.length} monitoring_error_logs action_actor_category rows to 3-tier categories.`);
+    return updates.length;
   },
 
   async getMonitoringMetadata() {
@@ -1930,10 +1974,13 @@ const dbService = {
   },
 
   async ensureMonitoringLogsHydrated() {
-    if (!supabase) return;
     if (this._monLogsHydratedPromise) return this._monLogsHydratedPromise;
     this._monLogsHydratedPromise = (async () => {
       try {
+        if (!supabase) {
+          await this.migrateMonitoringActorCategories();
+          return;
+        }
         const { data, error } = await supabase
           .from("activity_logs")
           .select("details")
@@ -1945,6 +1992,7 @@ const dbService = {
         if (!error && data && data.length > 0 && data[0].details) {
           const cloudRows = JSON.parse(data[0].details);
           if (Array.isArray(cloudRows) && cloudRows.length > 0) {
+            let normalizedCount = 0;
             await new Promise((resolve, reject) => {
               sqliteDb.serialize(() => {
                 sqliteDb.run("BEGIN TRANSACTION");
@@ -1958,13 +2006,15 @@ const dbService = {
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `);
                 for (const r of cloudRows) {
+                  const normCat = this._normalizeActorCategory(r.action_actor_category, r.action_request, r.memo);
+                  if (normCat !== r.action_actor_category) normalizedCount++;
                   stmt.run(
                     r.id, r.station_id || null, r.station_code || "", r.station_name || "",
                     r.region || "", r.install_method || "EWSV", r.assigned_team || "", r.assigned_manager || "",
                     r.check_date || "", r.first_occur_date || "", r.discoverer || "미기록",
                     r.error_code || "", r.error_name || "", r.error_status || "조치요청", r.priority || "높음",
                     r.logger_status || "-", r.sender_status || "-", r.phenomenon || "-", r.cause_basis || "-",
-                    r.action_request || "-", r.action_actor_category || "", r.actual_worker || "",
+                    r.action_request || "-", normCat, r.actual_worker || "",
                     r.end_date || "", r.duration_days || 0, r.memo || "",
                     r.created_by || "시스템", r.created_at || new Date().toISOString(), r.updated_at || new Date().toISOString()
                   );
@@ -1979,10 +2029,15 @@ const dbService = {
               });
             });
             console.log(`☁️ [Supabase] Hydrated ${cloudRows.length} monitoring_error_logs from Cloud DB (completion states preserved).`);
+            if (normalizedCount > 0) {
+              console.log(`🔄 [Supabase] Re-syncing ${normalizedCount} normalized actor categories to Cloud DB...`);
+              await this._syncMonitoringLogsToCloud();
+            }
             return;
           }
         }
-        // If no cloud snapshot exists yet, seed current local SQLite rows up to Cloud DB
+        // If no cloud snapshot exists yet, normalize local SQLite rows & seed up to Cloud DB
+        await this.migrateMonitoringActorCategories();
         await this._syncMonitoringLogsToCloud();
       } catch (e) {
         console.warn("⚠️ [Supabase] Monitoring logs cloud hydration warning:", e.message);
@@ -2029,12 +2084,9 @@ const dbService = {
         "ADVM/EWSV": 0
       },
       byActor: {
-        "용역사(RNS)": { total: 0, active: 0 },
-        "내부출장직(담당팀)": { total: 0, active: 0 },
-        "수문정보관리팀": { total: 0, active: 0 },
-        "AI품질팀": { total: 0, active: 0 },
-        "인프라팀(자체)": { total: 0, active: 0 },
-        "기타/관망": { total: 0, active: 0 }
+        "유지관리 용역사": { total: 0, active: 0 },
+        "권역실 현장 대응 (권역실)": { total: 0, active: 0 },
+        "수자원기획실": { total: 0, active: 0 }
       },
       activeByStationCode: {}
     };
@@ -2043,7 +2095,7 @@ const dbService = {
       const isUnresolved = r.error_status !== "종료" && r.error_status !== "참고";
       const calcDur = this._computeDurationDays(r.first_occur_date, r.end_date, r.error_status);
       const duration_days = (r.end_date || isUnresolved) ? calcDur : (r.duration_days !== null ? r.duration_days : calcDur);
-      const actorCat = r.action_actor_category || this._classifyActorCategory(r.action_request, r.memo);
+      const actorCat = this._normalizeActorCategory(r.action_actor_category, r.action_request, r.memo);
 
       if (summary.byStatus[r.error_status] !== undefined) {
         summary.byStatus[r.error_status]++;
@@ -2180,7 +2232,7 @@ const dbService = {
     const error_status = data.error_status || "조치요청";
     const end_date = error_status === "종료" ? (data.end_date || today) : (data.end_date || "");
     const duration_days = this._computeDurationDays(first_occur_date, end_date, error_status);
-    const action_actor_category = data.action_actor_category || this._classifyActorCategory(data.action_request, data.memo);
+    const action_actor_category = this._normalizeActorCategory(data.action_actor_category, data.action_request, data.memo);
 
     return new Promise((resolve, reject) => {
       sqliteDb.run(
@@ -2246,7 +2298,7 @@ const dbService = {
       merged.end_date = "";
     }
     const duration_days = this._computeDurationDays(merged.first_occur_date, merged.end_date, merged.error_status);
-    const action_actor_category = data.action_actor_category || this._classifyActorCategory(merged.action_request, merged.memo);
+    const action_actor_category = this._normalizeActorCategory(merged.action_actor_category, merged.action_request, merged.memo);
 
     return new Promise((resolve, reject) => {
       sqliteDb.run(

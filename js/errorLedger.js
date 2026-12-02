@@ -700,9 +700,9 @@ class ErrorLedgerManager {
     setEl("err-kpi-unresolved", `${s.unresolvedTotal || 0}건`);
     setEl("err-kpi-unresolved-sub", `현재 미종료 오류 (긴급 ${s.unresolvedHigh || 0}건)`);
 
-    const rns = s.byActor?.["용역사(RNS)"] || { total: 0, active: 0 };
+    const rns = s.byActor?.["유지관리 용역사"] || { total: 0, active: 0 };
     setEl("err-kpi-actor-rns", `${rns.total}건`);
-    setEl("err-kpi-actor-rns-sub", `용역사(RNS) 조치 (진행 ${rns.active} · 완료 ${rns.total - rns.active})`);
+    setEl("err-kpi-actor-rns-sub", `유지관리 용역사 조치 (진행 ${rns.active} · 완료 ${rns.total - rns.active})`);
 
     setEl("err-pill-all", s.total || 0);
     setEl("err-pill-unresolved", s.unresolvedTotal || 0);
@@ -848,15 +848,12 @@ class ErrorLedgerManager {
 
   getActorBadgeHtml(actorCat) {
     const map = {
-      "용역사(RNS)": { bg: "#fffbeb", border: "#fde68a", text: "#b45309", icon: "🚚", label: "용역사(RNS)" },
-      "내부출장직(담당팀)": { bg: "#ecfdf5", border: "#a7f3d0", text: "#047857", icon: "🏃", label: "내부직원(출장)" },
-      "수문정보관리팀": { bg: "#eff6ff", border: "#bfdbfe", text: "#1d4ed8", icon: "💻", label: "수문정보관리팀" },
-      "AI품질팀": { bg: "#f5f3ff", border: "#ddd6fe", text: "#6d28d9", icon: "📊", label: "AI품질팀" },
-      "인프라팀(자체)": { bg: "#f0f9ff", border: "#bae6fd", text: "#0369a1", icon: "🏢", label: "인프라팀(자체)" },
-      "현장정비(장비·부품)": { bg: "#ecfdf5", border: "#6ee7b7", text: "#047857", icon: "🛠️", label: "현장정비·교체" },
-      "기타/관망": { bg: "#f8fafc", border: "#e2e8f0", text: "#64748b", icon: "📌", label: "기타/관망" }
+      "유지관리 용역사": { bg: "#fffbeb", border: "#fde68a", text: "#b45309", icon: "🚚", label: "유지관리 용역사" },
+      "권역실 현장 대응 (권역실)": { bg: "#ecfdf5", border: "#a7f3d0", text: "#047857", icon: "🏃", label: "권역실 현장 대응 (권역실)" },
+      "수자원기획실": { bg: "#eff6ff", border: "#bfdbfe", text: "#1d4ed8", icon: "🏢", label: "수자원기획실" },
+      "현장정비(장비·부품)": { bg: "#ecfdf5", border: "#6ee7b7", text: "#047857", icon: "🛠️", label: "현장정비·교체" }
     };
-    const c = map[actorCat] || map["기타/관망"];
+    const c = map[actorCat] || { bg: "#f8fafc", border: "#e2e8f0", text: "#475569", icon: "📌", label: actorCat || "수자원기획실" };
     return `<span style="display:inline-flex; align-items:center; gap:3px; background:${c.bg}; border:1px solid ${c.border}; color:${c.text}; font-size:0.71rem; font-weight:700; padding:1px 6px; border-radius:4px;">${c.icon} ${c.label}</span>`;
   }
 
@@ -1202,16 +1199,12 @@ class ErrorLedgerManager {
     const reqSelect = document.getElementById("err-form-action-request");
     if (!reqSelect) return;
 
-    if (cat === "용역사(RNS)") {
+    if (cat === "유지관리 용역사") {
       reqSelect.value = "유지관리업체 점검요청";
-    } else if (cat === "내부출장직(담당팀)") {
+    } else if (cat === "권역실 현장 대응 (권역실)") {
       reqSelect.value = "담당직원 현장점검 요청";
-    } else if (cat === "인프라팀(자체)" || cat === "수문정보관리팀") {
+    } else if (cat === "수자원기획실") {
       reqSelect.value = "원격점검 및 제어 복구";
-    } else if (cat === "AI품질팀") {
-      reqSelect.value = "수위 영점 / 매개변수 조정";
-    } else if (cat === "기타/관망") {
-      reqSelect.value = "지속 모니터링 (관망)";
     }
   }
 
@@ -1291,8 +1284,8 @@ class ErrorLedgerManager {
 
     const actorSelect = document.getElementById("err-form-actor-category");
     if (actorSelect) {
-      actorSelect.value = "용역사(RNS)";
-      this.onActorCategoryChange("용역사(RNS)");
+      actorSelect.value = "유지관리 용역사";
+      this.onActorCategoryChange("유지관리 용역사");
     }
 
     // 실제 조치자는 항상 빈 값으로 시작하여 수기 입력받음
@@ -1389,7 +1382,7 @@ class ErrorLedgerManager {
     // Set Actor Category & Actual Worker (수기 저장된 값만 불러오고 자동 채우지 않음)
     const actorSelect = document.getElementById("err-form-actor-category");
     if (actorSelect) {
-      actorSelect.value = item.action_actor_category || "용역사(RNS)";
+      actorSelect.value = item.action_actor_category || "유지관리 용역사";
     }
 
     const workerInput = document.getElementById("err-form-actual-worker");
@@ -1459,7 +1452,7 @@ class ErrorLedgerManager {
       priority: document.getElementById("err-form-priority")?.value || "높음",
       phenomenon: error_name,
       cause_basis,
-      action_actor_category: document.getElementById("err-form-actor-category")?.value || "용역사(RNS)",
+      action_actor_category: document.getElementById("err-form-actor-category")?.value || "유지관리 용역사",
       actual_worker: (document.getElementById("err-form-actual-worker")?.value || "").trim(),
       action_request: document.getElementById("err-form-action-request")?.value || "유지관리업체 점검요청",
       error_status: document.getElementById("err-form-status")?.value || "조치요청",
