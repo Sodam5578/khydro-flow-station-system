@@ -2419,9 +2419,17 @@ class EquipmentManager {
    */
   getActionNameAndCategory(actionCode) {
     const actionNameMap = {
-      REPLACE_FLOW: "유속계 본체 교체",
+      // 간소화 표준 8종
+      REPLACE_FLOW: "유속계 교체 · 설치",
+      REPLACE_WATER: "수위계 교체 · 설치",
+      SENSOR_MAINT: "센서 점검 · 보정 · 케이블 정비",
+      CONTROL_COMM: "제어시스템 · 통신 · 전원 정비",
+      LIGHTNING_MAINT: "낙뢰방호장치 점검 · 교체",
+      STRUCT_MAINT: "관측국사 · 지지대 · 수중보호 · 부대설비",
+      CCTV_SURVEIL: "영상정보처리기기(CCTV) 정비",
+      NORMAL_CHECK: "정기 · 수시 점검 및 기타 조치",
+      // 과거 이력 호환용 레거시 코드
       INSTALL_FLOW: "유속계 신규/재설치",
-      REPLACE_WATER: "수위계 본체 교체",
       INSTALL_WATER: "수위계 신규/재설치",
       COMM_PARTS: "통신 컨버터 및 네트워크 장비 정비",
       CABLE_WIRING: "센서 케이블 및 커넥터 교체",
@@ -2429,16 +2437,19 @@ class EquipmentManager {
       CONTROL_SYSTEM: "시스템 컨트롤러 및 부속 제어반 정비",
       SENSOR_CALIB: "센서 영점/옵셋 보정 및 세척",
       POWER_BATTERY: "전원공급장치 및 배터리 정비",
-      STRUCT_MAINT: "관측국사 및 지지대 보수",
-      CCTV_SURVEIL: "영상 감시장비 및 모니터 정비",
-      NORMAL_CHECK: "종합 점검 및 현장 확인",
       ETC_ACTION: "기타 현장 조치"
     };
 
     const actionCategoryMap = {
       REPLACE_FLOW: "유속계 본체",
-      INSTALL_FLOW: "유속계 본체",
       REPLACE_WATER: "수위계 본체",
+      SENSOR_MAINT: "센서·케이블 정비",
+      CONTROL_COMM: "제어·통신·전원",
+      LIGHTNING_MAINT: "낙뢰방호장치",
+      STRUCT_MAINT: "국사·지지대·부대설비",
+      CCTV_SURVEIL: "영상·CCTV",
+      NORMAL_CHECK: "점검·기타",
+      INSTALL_FLOW: "유속계 본체",
       INSTALL_WATER: "수위계 본체",
       COMM_PARTS: "통신·네트워크",
       CABLE_WIRING: "케이블·배선",
@@ -2446,15 +2457,12 @@ class EquipmentManager {
       CONTROL_SYSTEM: "제어시스템",
       SENSOR_CALIB: "센서보정·세척",
       POWER_BATTERY: "전원·배터리",
-      STRUCT_MAINT: "구조물·국사",
-      CCTV_SURVEIL: "영상·CCTV",
-      NORMAL_CHECK: "단순점검",
       ETC_ACTION: "기타"
     };
 
     return {
-      name: actionNameMap[actionCode] || "현장 조치",
-      category: actionCategoryMap[actionCode] || "단순점검"
+      name: actionNameMap[actionCode] || "정기 · 수시 점검 및 기타 조치",
+      category: actionCategoryMap[actionCode] || "점검·기타"
     };
   }
 
@@ -2474,6 +2482,8 @@ class EquipmentManager {
     const submitBtn = document.getElementById("eq-work-submit-btn");
     if (submitBtn) submitBtn.innerHTML = "💾 조치 내역 등록";
 
+    this.workModalStationId = targetStId ? String(targetStId) : null;
+    this.workModalStationDevices = [];
     this.setModalStationSelection("eq-work", targetStId);
 
     document.getElementById("eq-work-date").value = new Date().toISOString().split("T")[0];
@@ -2487,16 +2497,32 @@ class EquipmentManager {
     let defaultCode = "REPLACE_FLOW";
     let defaultBeforeModel = "";
     let defaultBeforeSn = "";
-    if (targetEquipmentId && this.currentStationData && this.currentStationData.operatingDevices) {
-      const targetDev = this.currentStationData.operatingDevices.find(d => d.equipment_id === targetEquipmentId);
+    let targetCategory = null;
+    let targetDeviceLabel = "";
+
+    const findTargetDevice = (eqId) => {
+      if (!eqId) return null;
+      const pools = [
+        ...(this.currentStationData?.operatingDevices || []),
+        ...(this.currentStationData?.otherDevices || []),
+        ...(this.cachedDevices || [])
+      ];
+      return pools.find(d => String(d.equipment_id) === String(eqId)) || null;
+    };
+
+    if (targetEquipmentId) {
+      const targetDev = findTargetDevice(targetEquipmentId);
       if (targetDev) {
-        if (targetDev.category === "WATER_LEVEL") defaultCode = "REPLACE_WATER";
-        else if (targetDev.category === "FLOWMETER") defaultCode = "REPLACE_FLOW";
-        else if (targetDev.category === "CONTROL") defaultCode = "CONTROL_SYSTEM";
-        else if (targetDev.category === "UNDERWATER") defaultCode = "UNDERWATER_PARTS";
-        else if (targetDev.category === "CCTV") defaultCode = "CCTV_SURVEIL";
-        defaultBeforeModel = targetDev.model_name || "";
-        defaultBeforeSn = targetDev.serial_no || "";
+        targetCategory = targetDev.category || null;
+        defaultCode = this.getDefaultActionCodeForCategory(targetCategory);
+        const rawModel = targetDev.model_name || "";
+        const rawSn = this.hasConcreteSerialNo(targetDev.serial_no) ? String(targetDev.serial_no).trim() : "";
+        if (["FLOWMETER", "WATER_LEVEL", "LIGHTNING", "CCTV", "UNDERWATER"].includes(targetCategory)) {
+          defaultBeforeModel = rawModel;
+          defaultBeforeSn = rawSn;
+        }
+        const catName = targetDev.category_name || this.getCategoryLabel(targetCategory);
+        targetDeviceLabel = `[${catName}] ${rawModel || "-"}${rawSn ? ` (S/N: ${rawSn})` : ""}`;
       }
     }
 
@@ -2504,6 +2530,8 @@ class EquipmentManager {
     this.workModalActions = [{
       id: null,
       equipment_id: targetEquipmentId || null,
+      target_category: targetCategory,
+      target_device_label: targetDeviceLabel,
       action_code: defaultCode,
       action_name: meta.name,
       action_category: meta.category,
@@ -2519,6 +2547,212 @@ class EquipmentManager {
 
     this.renderWorkModalActions();
     modal.classList.add("active");
+
+    if (targetStId) {
+      this.loadWorkModalStationDevices(targetStId, !targetEquipmentId);
+    }
+  }
+
+  getCategoryLabel(category) {
+    const labels = {
+      FLOWMETER: "유속계",
+      WATER_LEVEL: "수위계",
+      MOUNT: "센서지지대",
+      CONTROL: "제어시스템",
+      SHELTER: "관측국사",
+      UNDERWATER: "수중센서보호장치",
+      LIGHTNING: "낙뢰방호장치",
+      CCTV: "영상정보처리기기",
+      ANCILLARY: "부대설비",
+      ETC: "기타"
+    };
+    return labels[category] || category || "장비";
+  }
+
+  getDefaultActionCodeForCategory(category) {
+    const map = {
+      FLOWMETER: "REPLACE_FLOW",
+      WATER_LEVEL: "REPLACE_WATER",
+      LIGHTNING: "LIGHTNING_MAINT",
+      CCTV: "CCTV_SURVEIL",
+      UNDERWATER: "UNDERWATER_PARTS",
+      CONTROL: "CONTROL_COMM",
+      MOUNT: "STRUCT_MAINT",
+      SHELTER: "STRUCT_MAINT",
+      ANCILLARY: "STRUCT_MAINT",
+      ETC: "NORMAL_CHECK"
+    };
+    return map[category] || "NORMAL_CHECK";
+  }
+
+  getAllowedActionCodesForCategory(category) {
+    if (!category) return null; // null = 표준 9종 전체 허용
+    const map = {
+      FLOWMETER: ["REPLACE_FLOW", "SENSOR_MAINT", "NORMAL_CHECK"],
+      WATER_LEVEL: ["REPLACE_WATER", "SENSOR_MAINT", "NORMAL_CHECK"],
+      LIGHTNING: ["LIGHTNING_MAINT", "NORMAL_CHECK"],
+      CCTV: ["CCTV_SURVEIL", "CONTROL_COMM", "NORMAL_CHECK"],
+      UNDERWATER: ["UNDERWATER_PARTS", "SENSOR_MAINT", "NORMAL_CHECK"],
+      CONTROL: ["CONTROL_COMM", "NORMAL_CHECK"],
+      MOUNT: ["STRUCT_MAINT", "NORMAL_CHECK"],
+      SHELTER: ["STRUCT_MAINT", "NORMAL_CHECK"],
+      ANCILLARY: ["STRUCT_MAINT", "NORMAL_CHECK"],
+      ETC: ["NORMAL_CHECK"]
+    };
+    return map[category] || null;
+  }
+
+  hasConcreteSerialNo(sn) {
+    const s = String(sn || "").trim();
+    if (!s) return false;
+    return !["-", "없음", "미기재", "미확인", "n/a", "null", "undefined", "쉘터", "알루미늄", "양철", "방부목"].includes(s.toLowerCase());
+  }
+
+  isSerialTrackedActionCode(actionCode) {
+    return ["REPLACE_FLOW", "REPLACE_WATER", "LIGHTNING_MAINT", "CCTV_SURVEIL", "UNDERWATER_PARTS", "INSTALL_FLOW", "INSTALL_WATER"].includes(actionCode);
+  }
+
+  getCategoryForSerialActionCode(actionCode) {
+    const map = {
+      REPLACE_FLOW: "FLOWMETER",
+      INSTALL_FLOW: "FLOWMETER",
+      REPLACE_WATER: "WATER_LEVEL",
+      INSTALL_WATER: "WATER_LEVEL",
+      LIGHTNING_MAINT: "LIGHTNING",
+      CCTV_SURVEIL: "CCTV",
+      UNDERWATER_PARTS: "UNDERWATER"
+    };
+    return map[actionCode] || null;
+  }
+
+  getLatestDevicesForWorkAction(actionCode) {
+    const category = this.getCategoryForSerialActionCode(actionCode);
+    if (!category) return [];
+
+    const list = (this.workModalStationDevices || []).filter(d => d.category === category);
+    return list.sort((a, b) => {
+      const aOp = a.status === "OPERATING" ? 1 : 0;
+      const bOp = b.status === "OPERATING" ? 1 : 0;
+      if (bOp !== aOp) return bOp - aOp;
+
+      const aSn = this.hasConcreteSerialNo(a.serial_no) ? 1 : 0;
+      const bSn = this.hasConcreteSerialNo(b.serial_no) ? 1 : 0;
+      if (bSn !== aSn) return bSn - aSn;
+
+      const dateA = String(a.updated_at || a.recent_calib_date || a.acquisition_date || "");
+      const dateB = String(b.updated_at || b.recent_calib_date || b.acquisition_date || "");
+      if (dateB !== dateA) return dateB.localeCompare(dateA);
+
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
+  }
+
+  applyLatestBeforeDeviceToRow(index, forceOverwrite = false) {
+    const item = this.workModalActions && this.workModalActions[index];
+    if (!item) return;
+    if (!this.getCategoryForSerialActionCode(item.action_code)) return;
+
+    const candidates = this.getLatestDevicesForWorkAction(item.action_code);
+    if (candidates.length === 0) {
+      if (forceOverwrite) {
+        item.equipment_id = null;
+        item.before_model = "";
+        item.before_sn = "";
+      }
+      return;
+    }
+
+    const latest = candidates[0];
+    if (forceOverwrite || (!item.before_model && !item.before_sn)) {
+      item.equipment_id = latest.equipment_id || null;
+      item.before_model = latest.model_name || "";
+      item.before_sn = this.hasConcreteSerialNo(latest.serial_no) ? String(latest.serial_no).trim() : "";
+    }
+  }
+
+  async loadWorkModalStationDevices(stationId, autoFillRows = true) {
+    if (!stationId || stationId === "all" || stationId === "null") {
+      this.workModalStationId = null;
+      this.workModalStationDevices = [];
+      this.updateWorkModalDeviceHint();
+      return;
+    }
+
+    this.workModalStationId = String(stationId);
+    this.updateWorkModalDeviceHint("loading");
+    let devices = [];
+
+    if (this.currentStationData && String(this.currentStationData.station?.id) === String(stationId)) {
+      const op = (this.currentStationData.operatingDevices || []).map(d => ({ ...d, status: d.status || "OPERATING" }));
+      const other = this.currentStationData.otherDevices || [];
+      devices = op.concat(other);
+    } else if (window.apiClient) {
+      try {
+        const res = await window.apiClient.getEquipmentStationDetails(stationId);
+        if (res && res.success) {
+          const op = (res.operatingDevices || []).map(d => ({ ...d, status: d.status || "OPERATING" }));
+          const other = res.otherDevices || [];
+          devices = op.concat(other);
+        }
+      } catch (e) {
+        console.warn("Failed to load station devices for work modal:", e);
+      }
+    }
+
+    // Ensure station hasn't changed while fetching
+    if (String(this.workModalStationId) !== String(stationId)) return;
+
+    this.workModalStationDevices = devices;
+    this.updateWorkModalDeviceHint("loaded");
+
+    if (autoFillRows) {
+      this.syncWorkModalActionsFromDOM();
+      const isNewWork = !document.getElementById("eq-work-id")?.value;
+      (this.workModalActions || []).forEach((a, idx) => {
+        if (this.getCategoryForSerialActionCode(a.action_code)) {
+          this.applyLatestBeforeDeviceToRow(idx, isNewWork);
+        }
+      });
+    }
+
+    this.renderWorkModalActions();
+  }
+
+  updateWorkModalDeviceHint(state = "") {
+    const boxEl = document.getElementById("eq-work-station-selected-box");
+    if (!boxEl) return;
+    let hintEl = document.getElementById("eq-work-station-device-hint");
+    if (!hintEl) {
+      hintEl = document.createElement("span");
+      hintEl.id = "eq-work-station-device-hint";
+      hintEl.style.cssText = "font-size:0.73rem; font-weight:700; white-space:nowrap;";
+      boxEl.appendChild(hintEl);
+    }
+    if (state === "loading") {
+      hintEl.style.color = "#64748b";
+      hintEl.textContent = "⏳ 지점 장비 불러오는 중...";
+    } else if (state === "loaded") {
+      const flowCnt = (this.workModalStationDevices || []).filter(d => d.category === "FLOWMETER" && d.status === "OPERATING").length;
+      const waterCnt = (this.workModalStationDevices || []).filter(d => d.category === "WATER_LEVEL" && d.status === "OPERATING").length;
+      const lightCnt = (this.workModalStationDevices || []).filter(d => d.category === "LIGHTNING" && d.status === "OPERATING").length;
+      hintEl.style.color = "#047857";
+      hintEl.textContent = `🌊 유속계 ${flowCnt}대 · 📏 수위계 ${waterCnt}대${lightCnt > 0 ? ` · ⚡ 낙뢰방호 ${lightCnt}대` : ""}`;
+    } else {
+      hintEl.textContent = "";
+    }
+  }
+
+  onWorkBeforeDeviceSelect(index, equipmentId) {
+    this.syncWorkModalActionsFromDOM();
+    const item = this.workModalActions && this.workModalActions[index];
+    if (!item || !equipmentId) return;
+    const found = (this.workModalStationDevices || []).find(d => String(d.equipment_id) === String(equipmentId));
+    if (found) {
+      item.equipment_id = found.equipment_id;
+      item.before_model = found.model_name || "";
+      item.before_sn = this.hasConcreteSerialNo(found.serial_no) ? String(found.serial_no).trim() : "";
+      this.renderWorkModalActions();
+    }
   }
 
   async openEditWorkModal(workId, focusActionId = null) {
@@ -2694,12 +2928,27 @@ class EquipmentManager {
   }
 
   onWorkActionRowCodeChange(index, newCode) {
+    const prevCode = this.workModalActions && this.workModalActions[index]
+      ? this.workModalActions[index].action_code
+      : null;
     this.syncWorkModalActionsFromDOM();
     if (!this.workModalActions[index]) return;
     const meta = this.getActionNameAndCategory(newCode);
     this.workModalActions[index].action_code = newCode;
     this.workModalActions[index].action_name = meta.name;
     this.workModalActions[index].action_category = meta.category;
+
+    // S/N 관리 대상 5종(유속계/수위계/낙뢰방호장치/CCTV/수중보호장치) 선택 시 최신 운영장비 모델명·S/N 자동 불러오기
+    // S/N이 없는 일반 조치 유형으로 변경 시 신규 등록 건에서는 S/N 영역을 깔끔히 숨김
+    if (this.getCategoryForSerialActionCode(newCode)) {
+      const shouldForce = prevCode !== newCode;
+      this.applyLatestBeforeDeviceToRow(index, shouldForce);
+    } else if (!this.workModalActions[index].id) {
+      this.workModalActions[index].before_model = "";
+      this.workModalActions[index].before_sn = "";
+      this.workModalActions[index].after_model = "";
+      this.workModalActions[index].after_sn = "";
+    }
     this.renderWorkModalActions();
   }
 
@@ -2711,34 +2960,40 @@ class EquipmentManager {
     const esc = (str) => String(str || "").replace(/"/g, "&quot;");
 
     const codeOptions = [
-      ["REPLACE_FLOW", "🔄 유속계 본체 교체 (S/N 스위칭)"],
-      ["INSTALL_FLOW", "➕ 유속계 신규/추가/재설치"],
-      ["REPLACE_WATER", "🔄 수위계 본체 교체 (S/N 스위칭)"],
-      ["INSTALL_WATER", "➕ 수위계 신규/추가/재설치"],
-      ["COMM_PARTS", "📡 통신·모뎀·컨버터·공유기 정비"],
-      ["CABLE_WIRING", "🔌 센서 케이블·배선·커넥터 교체"],
-      ["UNDERWATER_PARTS", "🛡️ 수중센서보호장치·리피터 정비"],
-      ["CONTROL_SYSTEM", "💻 시스템 컨트롤러(Logger/Sender)·PC"],
-      ["SENSOR_CALIB", "⚖️ 센서 영점/옵셋 보정 및 세척"],
-      ["POWER_BATTERY", "🔋 전원·배터리·자동충전기 정비"],
-      ["STRUCT_MAINT", "🏗️ 관측국사·센서지지대·지점현황판"],
-      ["CCTV_SURVEIL", "📹 영상정보처리기기(CCTV/모니터)"],
-      ["NORMAL_CHECK", "✅ 정기/수시 종합점검 및 이상없음"],
-      ["ETC_ACTION", "기타 현장 조치"]
+      ["REPLACE_FLOW", "🔄 유속계 교체 · 설치 (S/N)"],
+      ["REPLACE_WATER", "🔄 수위계 교체 · 설치 (S/N)"],
+      ["LIGHTNING_MAINT", "⚡ 낙뢰방호장치 점검 · 교체 (S/N)"],
+      ["CCTV_SURVEIL", "📹 영상정보처리기기(CCTV) 정비 · 교체 (S/N)"],
+      ["UNDERWATER_PARTS", "🛡️ 수중센서보호장치 정비 · 교체 (S/N)"],
+      ["SENSOR_MAINT", "🛠️ 센서 점검 · 보정 · 케이블 정비"],
+      ["CONTROL_COMM", "💻 제어시스템 · 통신 · 전원 정비"],
+      ["STRUCT_MAINT", "🏗️ 관측국사 · 지지대 · 부대설비"],
+      ["NORMAL_CHECK", "✅ 정기 · 수시 점검 및 기타 조치"]
     ];
 
     container.innerHTML = actions.map((a, idx) => {
       const isFocused = focusActionId && String(a.id) === String(focusActionId);
-      const isReplaceOrInstall = ["REPLACE_FLOW", "REPLACE_WATER", "INSTALL_FLOW", "INSTALL_WATER"].includes(a.action_code) || a.before_sn || a.after_sn || a.before_model || a.after_model;
+      const hasExistingSn = Boolean(a.id && (this.hasConcreteSerialNo(a.before_sn) || this.hasConcreteSerialNo(a.after_sn)));
+      const isReplaceOrInstall = this.isSerialTrackedActionCode(a.action_code) || hasExistingSn;
 
-      const optionsHtml = codeOptions.map(([val, label]) => `
+      const allowedCodes = this.getAllowedActionCodesForCategory(a.target_category);
+      let filteredOptions = allowedCodes
+        ? codeOptions.filter(([val]) => allowedCodes.includes(val) || val === a.action_code)
+        : [...codeOptions];
+      // 과거 레거시 코드 이력을 수정하는 경우 해당 코드 옵션 유지
+      if (a.action_code && !filteredOptions.some(([val]) => val === a.action_code)) {
+        const legacyMeta = this.getActionNameAndCategory(a.action_code);
+        filteredOptions.unshift([a.action_code, `📌 ${legacyMeta.name} (기존 기록)`]);
+      }
+
+      const optionsHtml = filteredOptions.map(([val, label]) => `
         <option value="${val}" ${a.action_code === val ? "selected" : ""}>${label}</option>
       `).join("");
 
       return `
         <div class="eq-work-action-card" data-action-id="${a.id || ''}" style="background:#ffffff; border:${isFocused ? '2px solid #2563eb' : '1px solid #cbd5e1'}; border-radius:8px; padding:0.85rem 0.95rem; box-shadow:${isFocused ? '0 0 0 3px rgba(37,99,235,0.12)' : 'none'};">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem; gap:0.5rem;">
-            <div style="display:flex; align-items:center; gap:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem; gap:0.5rem; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span class="badge badge-blue" style="font-size:0.74rem; font-weight:800;">조치 #${idx + 1}</span>
               ${a.id ? `<code style="font-size:0.72rem; color:#64748b;">ID: ${a.id}</code>` : `<span class="badge badge-green" style="font-size:0.68rem;">신규</span>`}
             </div>
@@ -2762,10 +3017,32 @@ class EquipmentManager {
             </div>
           </div>
 
-          ${isReplaceOrInstall ? `
+          ${isReplaceOrInstall ? (() => {
+            const candidates = this.getCategoryForSerialActionCode(a.action_code)
+              ? this.getLatestDevicesForWorkAction(a.action_code)
+              : [];
+            const devicePickerHtml = candidates.length > 0 ? `
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="font-size:0.7rem; font-weight:700; color:#9a3412;">현재 지점 장비(${candidates.length}대):</span>
+                <select class="filter-select" style="font-size:0.72rem; padding:2px 6px; height:auto; background:#ffffff; border-color:#fdba74; color:#9a3412; font-weight:700; max-width:260px;" onchange="window.equipmentManager.onWorkBeforeDeviceSelect(${idx}, this.value)">
+                  ${candidates.map((d, dIdx) => {
+                    const isSel = (a.equipment_id && String(a.equipment_id) === String(d.equipment_id)) ||
+                      (!a.equipment_id && a.before_sn && d.serial_no === a.before_sn) ||
+                      (!a.equipment_id && !a.before_sn && dIdx === 0);
+                    const stBadge = d.status === "OPERATING" ? "운영중" : (d.status || "");
+                    const snPart = this.hasConcreteSerialNo(d.serial_no) ? ` (S/N: ${esc(d.serial_no)})` : "";
+                    return `<option value="${esc(d.equipment_id)}" ${isSel ? "selected" : ""}>[${stBadge}] ${esc(d.model_name || "-")}${snPart}</option>`;
+                  }).join("")}
+                </select>
+              </div>
+            ` : "";
+            return `
             <div style="background:#fff7ed; border:1px solid #fed7aa; padding:8px 10px; border-radius:6px; margin-bottom:0.65rem;">
-              <div style="font-size:0.76rem; font-weight:700; color:#c2410c; margin-bottom:5px;">
-                🔄 장비 교체 / 신규 설치 S/N 및 모델 정보
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                <div style="font-size:0.76rem; font-weight:700; color:#c2410c;">
+                  🔄 장비 교체 / 신규 설치 S/N 및 모델 정보
+                </div>
+                ${devicePickerHtml}
               </div>
               <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px;">
                 <div class="form-group" style="min-width:0;">
@@ -2786,7 +3063,8 @@ class EquipmentManager {
                 </div>
               </div>
             </div>
-          ` : `
+          `;
+          })() : `
             <input type="hidden" class="eq-act-row-before-model" value="${esc(a.before_model)}">
             <input type="hidden" class="eq-act-row-before-sn" value="${esc(a.before_sn)}">
             <input type="hidden" class="eq-act-row-after-model" value="${esc(a.after_model)}">
@@ -3000,6 +3278,21 @@ class EquipmentManager {
     if (resultsEl) {
       resultsEl.style.display = "none";
       resultsEl.innerHTML = "";
+    }
+
+    // 현장 조치·교체 등록 모달에서 관측소를 변경/선택하면 해당 지점의 최신 장비 목록을 자동 로드
+    if (prefix === "eq-work") {
+      const isNewWork = !document.getElementById("eq-work-id")?.value;
+      if (selectedStationId && selectedStationId !== "null" && selectedStationId !== "") {
+        const needFetch = String(this.workModalStationId) !== String(selectedStationId) || (this.workModalStationDevices || []).length === 0;
+        if (needFetch) {
+          this.loadWorkModalStationDevices(selectedStationId, isNewWork);
+        }
+      } else {
+        this.workModalStationId = null;
+        this.workModalStationDevices = [];
+        this.updateWorkModalDeviceHint("");
+      }
     }
   }
 
