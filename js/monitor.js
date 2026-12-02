@@ -333,6 +333,14 @@ class MonitorManager {
         `
         : "";
 
+      const firstSeenInfo = this.formatFirstSeenAt(item.firstSeenAt);
+      const firstSeenCellHtml = firstSeenInfo
+        ? `<div style="font-size:0.74rem; font-weight:700; color:#334155; line-height:1.25;" title="최초 오류 발생 시점: ${this.escapeHtml(firstSeenInfo.full)}">
+             <div>${firstSeenInfo.date}</div>
+             <div style="font-size:0.7rem; font-weight:600; color:#64748b;">${firstSeenInfo.time}</div>
+           </div>`
+        : `<div style="font-size:0.72rem; color:#94a3b8;">-</div>`;
+
       return `
         <tr>
           <td style="text-align:center;"><b>${idx + 1}</b></td>
@@ -359,8 +367,9 @@ class MonitorManager {
             <div style="font-size:0.75rem; color:#475569; margin-top:2px;">${item.detail}</div>
             ${activeLedgerHtml}
           </td>
-          <td style="text-align:center;">
-            <b style="color:#b91c1c;">${item.continuousCount}회</b>
+          <td style="text-align:center; white-space:nowrap;">
+            ${firstSeenCellHtml}
+            <div style="margin-top:3px;"><b style="color:#b91c1c; font-size:0.78rem;">연속 ${Number(item.continuousCount || 0).toLocaleString()}회</b></div>
           </td>
           <td style="text-align:center;">
             <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
@@ -375,8 +384,8 @@ class MonitorManager {
                 📜 조치이력
               </button>
               <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem; color:${activeLedger ? "#b45309" : "#b91c1c"}; border-color:${activeLedger ? "#fcd34d" : "#fecaca"}; background:${activeLedger ? "#fffbeb" : "#fef2f2"}; font-weight:800;" 
-                      onclick="window.monitorManager.openQuickActionRegister(${stId || "null"}, '${(item.stationName||'').replace(/'/g, "\\'")}', '${item.stCode||""}', '${item.ruleId||""}', '${(item.problem||'').replace(/'/g, "\\'")}', '${(item.detail||'').replace(/'/g, "\\'")}', ${item.continuousCount||1})" 
-                      title="오류관리대장에 5초 원클릭으로 조치 배정(용역사/출장직) 및 상태를 등록·갱신합니다">
+                      onclick="window.monitorManager.openQuickActionRegister(${stId || "null"}, '${(item.stationName||'').replace(/'/g, "\\'")}', '${item.stCode||""}', '${item.ruleId||""}', '${(item.problem||'').replace(/'/g, "\\'")}', '${(item.detail||'').replace(/'/g, "\\'")}', ${item.continuousCount||1}, '${item.firstSeenAt||""}')" 
+                      title="오류관리대장에 5초 원클릭으로 조치 배정 및 상태를 등록·갱신합니다 (최초발생일 자동 입력)">
                 ${activeLedger ? "🔄 조치갱신" : "✍️ 조치등록"}
               </button>
               ${stId ? `
@@ -397,6 +406,25 @@ class MonitorManager {
         </tr>
       `;
     }).join("");
+  }
+
+  formatFirstSeenAt(raw) {
+    if (!raw) return null;
+    const str = String(raw).trim();
+    // Matches ISO-like "2026-07-24T15:40:15" or "2026-07-24 15:40:15"
+    const m = str.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2})(?::(\d{2}))?/);
+    if (m) {
+      return {
+        date: m[1],
+        time: m[2],
+        full: `${m[1]} ${m[2]}${m[3] ? `:${m[3]}` : ""}`
+      };
+    }
+    const dOnly = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (dOnly) {
+      return { date: dOnly[1], time: "", full: dOnly[1] };
+    }
+    return { date: str, time: "", full: str };
   }
 
   escapeHtml(str) {
@@ -869,8 +897,11 @@ class MonitorManager {
     if (window.app) window.app.showToast(`📥 [${stationName}] 서식 적용 통합이력 엑셀이 다운로드되었습니다.`, "success");
   }
 
-  openQuickActionRegister(stationId, stationName, stCode, ruleId, problem, detail, count) {
+  openQuickActionRegister(stationId, stationName, stCode, ruleId, problem, detail, count, firstSeenAt = "") {
     if (window.errorLedgerManager) {
+      const firstOccurDate = firstSeenAt && /^\d{4}-\d{2}-\d{2}/.test(String(firstSeenAt))
+        ? String(firstSeenAt).slice(0, 10)
+        : "";
       window.errorLedgerManager.openRegisterModal({
         stationId,
         stationName,
@@ -878,7 +909,8 @@ class MonitorManager {
         ruleId,
         problem,
         detail,
-        count
+        count,
+        firstOccurDate
       });
     }
   }

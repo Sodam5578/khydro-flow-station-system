@@ -1727,6 +1727,9 @@ class RuleEngine {
       }
 
       const stIssues = this.evaluateAdvmStation(target, parsed, targetDT);
+      const targetIso = (targetDT && targetDT.length >= 12)
+        ? `${targetDT.slice(0, 4)}-${targetDT.slice(4, 6)}-${targetDT.slice(6, 8)}T${targetDT.slice(8, 10)}:${targetDT.slice(10, 12)}:00`
+        : new Date().toISOString().slice(0, 19);
       for (const iss of stIssues) {
         const issueKey = `${iss.stCode}_${iss.sensorNo}_${iss.ruleId}`;
         const prev = prevIssueStateMap[issueKey];
@@ -1735,15 +1738,18 @@ class RuleEngine {
           iss.statusType = "ongoing";
           iss.statusLabel = "지속";
           iss.continuousCount = (prev.continuousCount || 1) + 1;
+          iss.firstSeenAt = prev.firstSeenAt || targetIso;
         } else {
           iss.statusType = "new";
           iss.statusLabel = "신규";
           iss.continuousCount = 1;
+          iss.firstSeenAt = targetIso;
         }
 
         nextIssueStateMap[issueKey] = {
           continuousCount: iss.continuousCount,
-          lastSeenTargetDT: targetDT
+          lastSeenTargetDT: targetDT,
+          firstSeenAt: iss.firstSeenAt
         };
 
         issues.push(iss);
@@ -1777,6 +1783,9 @@ class RuleEngine {
       }
 
       const stIssues = this.evaluateEwsvStation(target, parsed, targetDT);
+      const targetIsoEwsv = (targetDT && targetDT.length >= 12)
+        ? `${targetDT.slice(0, 4)}-${targetDT.slice(4, 6)}-${targetDT.slice(6, 8)}T${targetDT.slice(8, 10)}:${targetDT.slice(10, 12)}:00`
+        : new Date().toISOString().slice(0, 19);
       for (const iss of stIssues) {
         const issueKey = `${iss.stCode}_${iss.sensorNo}_${iss.ruleId}`;
         const prev = prevIssueStateMap[issueKey];
@@ -1785,15 +1794,18 @@ class RuleEngine {
           iss.statusType = "ongoing";
           iss.statusLabel = "지속";
           iss.continuousCount = (prev.continuousCount || 1) + 1;
+          iss.firstSeenAt = prev.firstSeenAt || targetIsoEwsv;
         } else {
           iss.statusType = "new";
           iss.statusLabel = "신규";
           iss.continuousCount = 1;
+          iss.firstSeenAt = targetIsoEwsv;
         }
 
         nextIssueStateMap[issueKey] = {
           continuousCount: iss.continuousCount,
-          lastSeenTargetDT: targetDT
+          lastSeenTargetDT: targetDT,
+          firstSeenAt: iss.firstSeenAt
         };
 
         issues.push(iss);

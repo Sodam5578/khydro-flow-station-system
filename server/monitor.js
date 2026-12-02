@@ -99,6 +99,37 @@ class LiveMonitorService {
         // Update state map
         this.issueStateMap = evalResult.nextIssueStateMap;
 
+        // Best-effort enrichment of historical firstSeenAt from HydroMonitor API (non-blocking if offline)
+        try {
+          const hmIssues = await this.fetchJson("/api/issues");
+          if (Array.isArray(hmIssues) && hmIssues.length > 0) {
+            const hmMap = new Map();
+            for (const r of hmIssues) {
+              if (r.state && r.state !== "OPEN") continue;
+              const k1 = `${String(r.station_code || "").trim()}_${r.sensor_id ? String(r.sensor_id).trim() : ""}_${r.rule_id || ""}`;
+              const k2 = `${String(r.station_code || "").trim()}_${r.rule_id || ""}`;
+              if (r.first_seen_at) {
+                if (!hmMap.has(k1)) hmMap.set(k1, r.first_seen_at);
+                if (!hmMap.has(k2)) hmMap.set(k2, r.first_seen_at);
+              }
+            }
+            for (const iss of evalResult.issues) {
+              const k1 = `${String(iss.stCode || "").trim()}_${iss.sensorNo ? String(iss.sensorNo).trim() : ""}_${iss.ruleId || ""}`;
+              const k2 = `${String(iss.stCode || "").trim()}_${iss.ruleId || ""}`;
+              const hmFirst = hmMap.get(k1) || hmMap.get(k2);
+              if (hmFirst) {
+                iss.firstSeenAt = hmFirst;
+                const stateKey = `${iss.stCode}_${iss.sensorNo}_${iss.ruleId}`;
+                if (this.issueStateMap[stateKey]) {
+                  this.issueStateMap[stateKey].firstSeenAt = hmFirst;
+                }
+              }
+            }
+          }
+        } catch (_) {
+          // HydroMonitor unreachable — keep native ruleEngine firstSeenAt
+        }
+
         // Build stationIssuesMap with aliases (code & station names)
         const stationIssuesMap = {};
         evalResult.issues.forEach(iss => {
@@ -227,7 +258,9 @@ class LiveMonitorService {
         ruleId: raw.rule_id || "",
         problem: raw.title || "",
         detail: raw.last_detail || "",
-        continuousCount: Number(raw.consecutive_count || 0)
+        continuousCount: Number(raw.consecutive_count || 0),
+        firstSeenAt: raw.first_seen_at || "",
+        lastSeenAt: raw.last_seen_at || ""
       };
 
       issues.push(issueItem);
