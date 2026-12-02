@@ -333,13 +333,24 @@ class MonitorManager {
         `
         : "";
 
+      const currentStartRaw = item.streakStartAt || item.firstSeenAt || "";
+      const currentStartInfo = this.formatFirstSeenAt(currentStartRaw);
       const firstSeenInfo = this.formatFirstSeenAt(item.firstSeenAt);
-      const firstSeenCellHtml = firstSeenInfo
-        ? `<div style="font-size:0.74rem; font-weight:700; color:#334155; line-height:1.25;" title="최초 오류 발생 시점: ${this.escapeHtml(firstSeenInfo.full)}">
-             <div>${firstSeenInfo.date}</div>
-             <div style="font-size:0.7rem; font-weight:600; color:#64748b;">${firstSeenInfo.time}</div>
+      const isReoccurred = item.occurrenceCount && item.continuousCount && Number(item.occurrenceCount) > Number(item.continuousCount);
+      const firstSeenTooltip = isReoccurred && firstSeenInfo
+        ? `현재 연속오류 시작: ${currentStartInfo ? currentStartInfo.full : "-"} (연속 ${Number(item.continuousCount).toLocaleString()}회)\n역대 최초발생: ${firstSeenInfo.full} (누적 ${Number(item.occurrenceCount).toLocaleString()}회)`
+        : `최초 오류 발생 시점: ${currentStartInfo ? currentStartInfo.full : "-"}`;
+
+      const firstSeenCellHtml = currentStartInfo
+        ? `<div style="font-size:0.74rem; font-weight:700; color:#334155; line-height:1.25;" title="${this.escapeHtml(firstSeenTooltip)}">
+             <div>${currentStartInfo.date}</div>
+             <div style="font-size:0.7rem; font-weight:600; color:#64748b;">${currentStartInfo.time}</div>
            </div>`
         : `<div style="font-size:0.72rem; color:#94a3b8;">-</div>`;
+
+      const historicSubHtml = isReoccurred && firstSeenInfo
+        ? `<div style="font-size:0.66rem; color:#94a3b8; margin-top:2px;" title="${this.escapeHtml(firstSeenTooltip)}">역대최초 ${firstSeenInfo.date.slice(2)}</div>`
+        : "";
 
       return `
         <tr>
@@ -370,6 +381,7 @@ class MonitorManager {
           <td style="text-align:center; white-space:nowrap;">
             ${firstSeenCellHtml}
             <div style="margin-top:3px;"><b style="color:#b91c1c; font-size:0.78rem;">연속 ${Number(item.continuousCount || 0).toLocaleString()}회</b></div>
+            ${historicSubHtml}
           </td>
           <td style="text-align:center;">
             <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
@@ -384,7 +396,7 @@ class MonitorManager {
                 📜 조치이력
               </button>
               <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem; color:${activeLedger ? "#b45309" : "#b91c1c"}; border-color:${activeLedger ? "#fcd34d" : "#fecaca"}; background:${activeLedger ? "#fffbeb" : "#fef2f2"}; font-weight:800;" 
-                      onclick="window.monitorManager.openQuickActionRegister(${stId || "null"}, '${(item.stationName||'').replace(/'/g, "\\'")}', '${item.stCode||""}', '${item.ruleId||""}', '${(item.problem||'').replace(/'/g, "\\'")}', '${(item.detail||'').replace(/'/g, "\\'")}', ${item.continuousCount||1}, '${item.firstSeenAt||""}')" 
+                      onclick="window.monitorManager.openQuickActionRegister(${stId || "null"}, '${(item.stationName||'').replace(/'/g, "\\'")}', '${item.stCode||""}', '${item.ruleId||""}', '${(item.problem||'').replace(/'/g, "\\'")}', '${(item.detail||'').replace(/'/g, "\\'")}', ${item.continuousCount||1}, '${currentStartRaw}')" 
                       title="오류관리대장에 5초 원클릭으로 조치 배정 및 상태를 등록·갱신합니다 (최초발생일 자동 입력)">
                 ${activeLedger ? "🔄 조치갱신" : "✍️ 조치등록"}
               </button>

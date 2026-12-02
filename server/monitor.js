@@ -247,6 +247,25 @@ class LiveMonitorService {
         statusLabel = "재발";
       }
 
+      const consecutiveCount = Number(raw.consecutive_count || 0);
+      const occurrenceCount = Number(raw.occurrence_count || consecutiveCount);
+      const firstSeenAt = raw.first_seen_at || "";
+      const lastSeenAt = raw.last_seen_at || "";
+
+      // 현 연속 오류 시작 시점(streakStartAt) 산출:
+      // - 누적횟수 === 연속횟수: 한 번도 끊기지 않았으므로 first_seen_at이 곧 현재 오류의 최초발생 시점
+      // - 누적횟수 > 연속횟수: 과거 발생 후 해소되었다가 재발한 것이므로 last_seen_at에서 (연속횟수 - 1) * 10분을 역산
+      let streakStartAt = firstSeenAt;
+      if (occurrenceCount > consecutiveCount && consecutiveCount > 0 && lastSeenAt) {
+        const lastMs = Date.parse(lastSeenAt.replace(" ", "T"));
+        if (!Number.isNaN(lastMs)) {
+          const startMs = lastMs - Math.max(0, consecutiveCount - 1) * 10 * 60 * 1000;
+          const d = new Date(startMs);
+          const pad = (n) => String(n).padStart(2, "0");
+          streakStartAt = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+        }
+      }
+
       const issueItem = {
         statusType,
         statusLabel,
@@ -258,9 +277,11 @@ class LiveMonitorService {
         ruleId: raw.rule_id || "",
         problem: raw.title || "",
         detail: raw.last_detail || "",
-        continuousCount: Number(raw.consecutive_count || 0),
-        firstSeenAt: raw.first_seen_at || "",
-        lastSeenAt: raw.last_seen_at || ""
+        continuousCount: consecutiveCount,
+        occurrenceCount,
+        firstSeenAt,
+        streakStartAt,
+        lastSeenAt
       };
 
       issues.push(issueItem);
