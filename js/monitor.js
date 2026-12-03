@@ -335,11 +335,7 @@ class MonitorManager {
 
       const currentStartRaw = item.streakStartAt || item.firstSeenAt || "";
       const currentStartInfo = this.formatFirstSeenAt(currentStartRaw);
-      const firstSeenInfo = this.formatFirstSeenAt(item.firstSeenAt);
-      const isReoccurred = item.occurrenceCount && item.continuousCount && Number(item.occurrenceCount) > Number(item.continuousCount);
-      const firstSeenTooltip = isReoccurred && firstSeenInfo
-        ? `현재 연속오류 시작: ${currentStartInfo ? currentStartInfo.full : "-"} (연속 ${Number(item.continuousCount).toLocaleString()}회)\n역대 최초발생: ${firstSeenInfo.full} (누적 ${Number(item.occurrenceCount).toLocaleString()}회)`
-        : `최초 오류 발생 시점: ${currentStartInfo ? currentStartInfo.full : "-"}`;
+      const firstSeenTooltip = `오류 발생 시점: ${currentStartInfo ? currentStartInfo.full : "-"} (연속 ${Number(item.continuousCount || 0).toLocaleString()}회)`;
 
       const firstSeenCellHtml = currentStartInfo
         ? `<div style="font-size:0.74rem; font-weight:700; color:#334155; line-height:1.25;" title="${this.escapeHtml(firstSeenTooltip)}">
@@ -347,10 +343,6 @@ class MonitorManager {
              <div style="font-size:0.7rem; font-weight:600; color:#64748b;">${currentStartInfo.time}</div>
            </div>`
         : `<div style="font-size:0.72rem; color:#94a3b8;">-</div>`;
-
-      const historicSubHtml = isReoccurred && firstSeenInfo
-        ? `<div style="font-size:0.66rem; color:#94a3b8; margin-top:2px;" title="${this.escapeHtml(firstSeenTooltip)}">역대최초 ${firstSeenInfo.date.slice(2)}</div>`
-        : "";
 
       return `
         <tr>
@@ -381,7 +373,6 @@ class MonitorManager {
           <td style="text-align:center; white-space:nowrap;">
             ${firstSeenCellHtml}
             <div style="margin-top:3px;"><b style="color:#b91c1c; font-size:0.78rem;">연속 ${Number(item.continuousCount || 0).toLocaleString()}회</b></div>
-            ${historicSubHtml}
           </td>
           <td style="text-align:center;">
             <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
