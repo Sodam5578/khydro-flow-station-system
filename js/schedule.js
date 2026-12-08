@@ -599,16 +599,27 @@ class ScheduleManager {
                 ${statusDone ? `<span style="flex-shrink:0; font-weight:700;">${statusDone}</span>` : ""}
               `;
             } else {
-              // Multi-day continuous event
+              // Multi-day continuous event (seamlessly bridges across day borders)
               if (item.isStart) {
-                spanClass = item.isEndOfWeek ? "chip-span-start" : (item.isEnd ? "chip-span-single" : "chip-span-start");
+                if (item.isStartOfWeek && item.isEnd) {
+                  spanClass = "chip-span-end";
+                } else if (item.isStartOfWeek) {
+                  spanClass = "chip-span-start-of-week";
+                } else if (item.isEndOfWeek) {
+                  spanClass = "chip-span-start-and-end-of-week";
+                } else if (item.isEnd) {
+                  spanClass = "chip-span-single";
+                } else {
+                  spanClass = "chip-span-start";
+                }
                 contentHtml = `
                   <span style="flex-shrink:0;">${icon}</span>
                   <span style="font-weight:700; flex-shrink:0;">${peopleLabel}</span>
                   <span class="chip-title">${s.title}${stCount}</span>
+                  ${statusDone ? `<span style="flex-shrink:0; font-weight:800;">${statusDone}</span>` : ""}
                 `;
               } else if (item.isEnd) {
-                spanClass = "chip-span-end";
+                spanClass = item.isEndOfWeek ? "chip-span-end-of-week" : "chip-span-end";
                 contentHtml = `<span class="chip-title" style="visibility:hidden;">&nbsp;</span>`;
               } else {
                 spanClass = item.isEndOfWeek ? "chip-span-end-of-week" : "chip-span-middle";

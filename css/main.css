@@ -1418,19 +1418,20 @@ textarea.form-input,
 }
 
 .calendar-day-cell {
+  --cal-cell-pad: 0.4rem;
   min-height: 105px;
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
   border-right: 1px solid var(--border-color);
   border-bottom: 1px solid var(--border-color);
-  padding: 0.4rem;
+  padding: var(--cal-cell-pad);
   display: flex;
   flex-direction: column;
   cursor: pointer;
   transition: background-color 0.15s ease;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .calendar-day-cell:hover {
@@ -1530,7 +1531,7 @@ textarea.form-input,
   z-index: 10 !important;
 }
 
-/* Continuous Banner Spanning Modifiers */
+/* Continuous Banner Spanning Modifiers (Seamlessly bridges across 1px day cell borders) */
 .schedule-chip.chip-span-single {
   border-radius: 4px;
   margin: 1px 2px;
@@ -1538,38 +1539,47 @@ textarea.form-input,
 
 .schedule-chip.chip-span-start {
   border-radius: 4px 0 0 4px;
-  margin: 1px -0.25rem 1px 2px;
+  margin: 1px calc(var(--cal-cell-pad, 0.4rem) * -1 - 1px) 1px 2px;
   border-right: none !important;
-  z-index: 2;
+  z-index: 3;
 }
 
 .schedule-chip.chip-span-middle {
   border-radius: 0;
-  margin: 1px -0.25rem;
+  margin: 1px calc(var(--cal-cell-pad, 0.4rem) * -1 - 1px) 1px calc(var(--cal-cell-pad, 0.4rem) * -1);
   border-left: none !important;
   border-right: none !important;
-  z-index: 2;
+  z-index: 3;
 }
 
 .schedule-chip.chip-span-end {
   border-radius: 0 4px 4px 0;
-  margin: 1px 2px 1px -0.25rem;
+  margin: 1px 2px 1px calc(var(--cal-cell-pad, 0.4rem) * -1);
   border-left: none !important;
-  z-index: 2;
+  z-index: 3;
 }
 
 .schedule-chip.chip-span-end-of-week {
   border-radius: 0;
-  margin: 1px 0 1px -0.25rem;
+  margin: 1px calc(var(--cal-cell-pad, 0.4rem) * -1) 1px calc(var(--cal-cell-pad, 0.4rem) * -1);
   border-left: none !important;
-  z-index: 2;
+  border-right: none !important;
+  z-index: 3;
 }
 
 .schedule-chip.chip-span-start-of-week {
   border-radius: 0;
-  margin: 1px -0.25rem 1px 0;
+  margin: 1px calc(var(--cal-cell-pad, 0.4rem) * -1 - 1px) 1px calc(var(--cal-cell-pad, 0.4rem) * -1);
+  border-left: none !important;
   border-right: none !important;
-  z-index: 2;
+  z-index: 3;
+}
+
+.schedule-chip.chip-span-start-and-end-of-week {
+  border-radius: 4px 0 0 4px;
+  margin: 1px calc(var(--cal-cell-pad, 0.4rem) * -1) 1px 2px;
+  border-right: none !important;
+  z-index: 3;
 }
 
 .chip-type-check { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
@@ -1619,8 +1629,9 @@ textarea.form-input,
 
 @media (max-width: 768px) {
   .calendar-day-cell {
+    --cal-cell-pad: 2px;
     min-height: 75px;
-    padding: 2px;
+    padding: var(--cal-cell-pad);
   }
   .schedule-chip {
     font-size: 0.65rem;
