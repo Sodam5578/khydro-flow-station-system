@@ -252,17 +252,32 @@ class LiveMonitorService {
       const firstSeenAt = raw.first_seen_at || "";
       const lastSeenAt = raw.last_seen_at || "";
 
-      // 현 연속 오류 시작 시점(streakStartAt) 산출:
-      // - 누적횟수 === 연속횟수: 한 번도 끊기지 않았으므로 first_seen_at이 곧 현재 오류의 최초발생 시점
-      // - 누적횟수 > 연속횟수: 과거 발생 후 해소되었다가 재발한 것이므로 last_seen_at에서 (연속횟수 - 1) * 10분을 역산
-      let streakStartAt = firstSeenAt;
-      if (occurrenceCount > consecutiveCount && consecutiveCount > 0 && lastSeenAt) {
-        const lastMs = Date.parse(lastSeenAt.replace(" ", "T"));
-        if (!Number.isNaN(lastMs)) {
-          const startMs = lastMs - Math.max(0, consecutiveCount - 1) * 10 * 60 * 1000;
+      // 실제 10분 단위 관측 시각(run.target_dt)을 기준으로 현 연속 오류 시작 시점(streakStartAt) 산출
+      // (last_seen_at / first_seen_at은 하이드로모니터 스크립트 실행 완료 시각이라 관측시각보다 약 20~23분 늦고 10분 단위가 아님)
+      // Date.UTC 기반 연산으로 Render(UTC)와 로컬(KST) 간 타임존 오차 원천 차단
+      let streakStartAt = "";
+      if (dt.length >= 12 && consecutiveCount > 0) {
+        const y = parseInt(dt.slice(0, 4), 10);
+        const mo = parseInt(dt.slice(4, 6), 10) - 1;
+        const day = parseInt(dt.slice(6, 8), 10);
+        const hr = parseInt(dt.slice(8, 10), 10);
+        const mi = Math.floor(parseInt(dt.slice(10, 12), 10) / 10) * 10;
+        const targetMs = Date.UTC(y, mo, day, hr, mi, 0);
+        if (!Number.isNaN(targetMs)) {
+          const startMs = targetMs - Math.max(0, consecutiveCount - 1) * 10 * 60 * 1000;
           const d = new Date(startMs);
           const pad = (n) => String(n).padStart(2, "0");
-          streakStartAt = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+          const mm10 = Math.floor(d.getUTCMinutes() / 10) * 10;
+          streakStartAt = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(mm10)}:00`;
+        }
+      } else if (firstSeenAt) {
+        // target_dt 미제공 폴백 시에도 10분 단위로 내림 정렬
+        const m = String(firstSeenAt).match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}):(\d{2})/);
+        if (m) {
+          const mm10 = String(Math.floor(parseInt(m[3], 10) / 10) * 10).padStart(2, "0");
+          streakStartAt = `${m[1]}T${m[2]}:${mm10}:00`;
+        } else {
+          streakStartAt = firstSeenAt;
         }
       }
 
