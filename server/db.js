@@ -1,6 +1,7 @@
 const sqlite3 = require("sqlite3").verbose();
 const path = require("path");
 const fs = require("fs");
+const zlib = require("zlib");
 const bcrypt = require("bcryptjs");
 const { createClient } = require("@supabase/supabase-js");
 
@@ -601,6 +602,73 @@ async function initDb() {
         });
       }
     });
+
+    // 8. Occupancy Permits (하천·도로 점용관리대장) & History (과거이력_상세)
+    sqliteDb.run(`
+      CREATE TABLE IF NOT EXISTS occupancy_permits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        seq_no INTEGER DEFAULT 0,
+        permit_type TEXT NOT NULL,
+        region TEXT DEFAULT '',
+        basin TEXT DEFAULT '',
+        river_grade TEXT DEFAULT '',
+        station_id INTEGER,
+        station_code TEXT NOT NULL,
+        station_name TEXT NOT NULL,
+        install_year INTEGER,
+        occupancy_year TEXT DEFAULT '',
+        permit_no TEXT DEFAULT '',
+        prev_permit_no TEXT DEFAULT '-',
+        permit_agency TEXT DEFAULT '',
+        applicant_agency TEXT DEFAULT '',
+        period_text TEXT DEFAULT '',
+        first_permit_date TEXT DEFAULT '',
+        expiry_type TEXT DEFAULT 'DATE',
+        expiry_date TEXT DEFAULT '',
+        area_sqm REAL,
+        purpose TEXT DEFAULT '',
+        succession_status TEXT DEFAULT '',
+        succession_date TEXT DEFAULT '',
+        remarks TEXT DEFAULT '',
+        verify_memo TEXT DEFAULT '',
+        history_summary TEXT DEFAULT '',
+        renewal_status TEXT DEFAULT '해당없음',
+        renewal_memo TEXT DEFAULT '',
+        updated_by TEXT DEFAULT '',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    sqliteDb.run(`CREATE INDEX IF NOT EXISTS idx_occ_permits_code ON occupancy_permits(station_code)`);
+    sqliteDb.run(`CREATE INDEX IF NOT EXISTS idx_occ_permits_type ON occupancy_permits(permit_type)`);
+    sqliteDb.run(`CREATE INDEX IF NOT EXISTS idx_occ_permits_expiry ON occupancy_permits(expiry_date)`);
+
+    sqliteDb.run(`
+      CREATE TABLE IF NOT EXISTS occupancy_permit_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        history_no INTEGER DEFAULT 0,
+        permit_type TEXT NOT NULL,
+        station_id INTEGER,
+        station_code TEXT NOT NULL,
+        station_name TEXT NOT NULL,
+        permit_branch TEXT DEFAULT '기본',
+        history_seq INTEGER DEFAULT 1,
+        history_type TEXT DEFAULT '',
+        source_ref TEXT DEFAULT '',
+        base_year TEXT DEFAULT '',
+        issue_date TEXT DEFAULT '',
+        permit_no TEXT DEFAULT '',
+        period_text TEXT DEFAULT '',
+        permit_agency TEXT DEFAULT '',
+        holder_name TEXT DEFAULT '',
+        area_text TEXT DEFAULT '',
+        content TEXT DEFAULT '',
+        note_path TEXT DEFAULT '',
+        created_by TEXT DEFAULT '',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    sqliteDb.run(`CREATE INDEX IF NOT EXISTS idx_occ_history_code ON occupancy_permit_history(station_code, permit_type)`);
   });
 
   // B. Seed Supabase Cloud DB
@@ -2782,6 +2850,141 @@ const dbService = {
       if (res.deleted > 0) await this._syncMonitoringLogsToCloud();
       return res;
     });
+  },
+
+  async syncOccupancyToCloud() {
+    if (!supabase) return;
+    try {
+      const permits = await new Promise((resolve, reject) => {
+        sqliteDb.all("SELECT * FROM occupancy_permits ORDER BY id ASC", [], (err, rows) => err ? reject(err) : resolve(rows || []));
+      });
+      const history = await new Promise((resolve, reject) => {
+        sqliteDb.all("SELECT * FROM occupancy_permit_history ORDER BY id ASC", [], (err, rows) => err ? reject(err) : resolve(rows || []));
+      });
+      const jsonStr = JSON.stringify({ permits, history });
+      const payload = "GZIP:" + zlib.gzipSync(Buffer.from(jsonStr, "utf-8")).toString("base64");
+
+      const { data: existing } = await supabase
+        .from("activity_logs")
+        .select("id")
+        .eq("action_type", "SYS_OCCUPANCY_SNAPSHOT")
+        .eq("target_name", "OCCUPANCY_PERMITS_AND_HISTORY")
+        .order("id", { ascending: false })
+        .limit(1);
+
+      if (existing && existing.length > 0) {
+        await supabase
+          .from("activity_logs")
+          .update({ details: payload, ip_address: new Date().toISOString() })
+          .eq("id", existing[0].id);
+      } else {
+        await supabase.from("activity_logs").insert([{
+          username: "system",
+          name: "점용현황대장",
+          position: "시스템",
+          action_type: "SYS_OCCUPANCY_SNAPSHOT",
+          target_name: "OCCUPANCY_PERMITS_AND_HISTORY",
+          details: payload,
+          ip_address: new Date().toISOString()
+        }]);
+      }
+      console.log(`☁️ [Supabase] Synced occupancy snapshot (permits=${permits.length}, history=${history.length}, ${Math.round(payload.length / 1024)}KB).`);
+    } catch (e) {
+      console.warn("⚠️ [Supabase] Failed to sync occupancy snapshot:", e.message);
+    }
+  },
+
+  async ensureOccupancyHydrated() {
+    if (this._occupancyHydratedPromise) return this._occupancyHydratedPromise;
+    this._occupancyHydratedPromise = (async () => {
+      try {
+        if (!supabase) return;
+        const { data, error } = await supabase
+          .from("activity_logs")
+          .select("details")
+          .eq("action_type", "SYS_OCCUPANCY_SNAPSHOT")
+          .eq("target_name", "OCCUPANCY_PERMITS_AND_HISTORY")
+          .order("id", { ascending: false })
+          .limit(1);
+
+        if (!error && data && data.length > 0 && data[0].details) {
+          const raw = data[0].details;
+          const jsonStr = raw.startsWith("GZIP:")
+            ? zlib.gunzipSync(Buffer.from(raw.slice(5), "base64")).toString("utf-8")
+            : raw;
+          const parsed = JSON.parse(jsonStr);
+          const cloudPermits = Array.isArray(parsed.permits) ? parsed.permits : [];
+          const cloudHistory = Array.isArray(parsed.history) ? parsed.history : [];
+
+          if (cloudPermits.length > 0) {
+            await new Promise((resolve, reject) => {
+              sqliteDb.serialize(() => {
+                sqliteDb.run("BEGIN TRANSACTION");
+                sqliteDb.run("DELETE FROM occupancy_permits");
+                const pStmt = sqliteDb.prepare(`
+                  INSERT INTO occupancy_permits (
+                    id, seq_no, permit_type, region, basin, river_grade,
+                    station_id, station_code, station_name, install_year, occupancy_year,
+                    permit_no, prev_permit_no, permit_agency, applicant_agency,
+                    period_text, first_permit_date, expiry_type, expiry_date,
+                    area_sqm, purpose, succession_status, succession_date,
+                    remarks, verify_memo, history_summary, renewal_status, renewal_memo,
+                    updated_by, created_at, updated_at
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `);
+                for (const p of cloudPermits) {
+                  pStmt.run(
+                    p.id, p.seq_no || 0, p.permit_type, p.region || "", p.basin || "", p.river_grade || "",
+                    p.station_id ?? null, p.station_code || "", p.station_name || "", p.install_year ?? null, p.occupancy_year || "",
+                    p.permit_no || "-", p.prev_permit_no || "-", p.permit_agency || "", p.applicant_agency || "-",
+                    p.period_text || "-", p.first_permit_date || "", p.expiry_type || "DATE", p.expiry_date || "",
+                    p.area_sqm ?? null, p.purpose || "", p.succession_status || "", p.succession_date || "",
+                    p.remarks || "-", p.verify_memo || "-", p.history_summary || "", p.renewal_status || "해당없음", p.renewal_memo || "",
+                    p.updated_by || "cloud-hydrate", p.created_at || new Date().toISOString(), p.updated_at || new Date().toISOString()
+                  );
+                }
+                pStmt.finalize();
+
+                sqliteDb.run("DELETE FROM occupancy_permit_history");
+                const hStmt = sqliteDb.prepare(`
+                  INSERT INTO occupancy_permit_history (
+                    id, history_no, permit_type, station_id, station_code, station_name,
+                    permit_branch, history_seq, history_type, source_ref, base_year,
+                    issue_date, permit_no, period_text, permit_agency, holder_name,
+                    area_text, content, note_path, created_by, created_at
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `);
+                for (const h of cloudHistory) {
+                  hStmt.run(
+                    h.id, h.history_no || 0, h.permit_type || "하천점용", h.station_id ?? null, h.station_code || "", h.station_name || "",
+                    h.permit_branch || "기본", h.history_seq || 1, h.history_type || "", h.source_ref || "", h.base_year || "",
+                    h.issue_date || "", h.permit_no || "-", h.period_text || "-", h.permit_agency || "-", h.holder_name || "-",
+                    h.area_text || "-", h.content || "", h.note_path || "", h.created_by || "cloud-hydrate", h.created_at || new Date().toISOString()
+                  );
+                }
+                hStmt.finalize((err) => {
+                  if (err) sqliteDb.run("ROLLBACK", () => reject(err));
+                  else sqliteDb.run("COMMIT", () => resolve());
+                });
+              });
+            });
+            console.log(`☁️ [Supabase] Hydrated occupancy snapshot (permits=${cloudPermits.length}, history=${cloudHistory.length}).`);
+            return;
+          }
+        }
+
+        // Initial seed upload to Cloud DB from local SQLite if no cloud snapshot exists yet
+        const localCnt = await new Promise((resolve) => {
+          sqliteDb.get("SELECT COUNT(*) AS cnt FROM occupancy_permits", [], (err, r) => resolve(!err && r ? r.cnt : 0));
+        });
+        if (localCnt > 0) {
+          await this.syncOccupancyToCloud();
+        }
+      } catch (e) {
+        console.warn("⚠️ [Supabase] Occupancy cloud hydration warning:", e.message);
+      }
+    })();
+    return this._occupancyHydratedPromise;
   }
 };
 

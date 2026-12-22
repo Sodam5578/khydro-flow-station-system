@@ -1747,4 +1747,154 @@ router.post("/equipment/bulk-upload/apply", verifyToken, async (req, res) => {
   }
 });
 
+// =========================================================================
+// 21. OCCUPANCY PERMITS (하천·도로 점용현황 관리) API ROUTES
+// =========================================================================
+const occupancyService = require("./occupancy");
+
+router.get("/occupancy/summary", verifyToken, async (req, res) => {
+  try {
+    const summary = await occupancyService.getSummary();
+    res.json({ success: true, ...summary });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.get("/occupancy/permits", verifyToken, async (req, res) => {
+  try {
+    const permits = await occupancyService.getAllPermits(req.query);
+    res.json({ success: true, count: permits.length, permits });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.get("/occupancy/station/:code", verifyToken, async (req, res) => {
+  try {
+    const data = await occupancyService.getStationOccupancy(req.params.code);
+    res.json({ success: true, ...data });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.get("/occupancy/history", verifyToken, async (req, res) => {
+  try {
+    const { stationCode, permitType } = req.query;
+    const history = await occupancyService.getStationHistory(stationCode, permitType);
+    res.json({ success: true, count: history.length, history });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.post("/occupancy/permits", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.createPermit(req.body, req.user);
+    logActivity(req.user, "점용허가등록", `${req.body.station_name || req.body.station_code}`, `${req.body.permit_type || "하천점용"} (${req.body.permit_no || "-"}) 신규 등록`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.put("/occupancy/permits/:id", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.updatePermit(req.params.id, req.body, req.user);
+    logActivity(req.user, "점용허가수정", `ID:${req.params.id} (${req.body.station_name || ""})`, `${req.body.permit_type || ""} (${req.body.permit_no || "-"}) 정보 수정`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.delete("/occupancy/permits/:id", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.deletePermit(req.params.id);
+    logActivity(req.user, "점용허가삭제", `ID:${req.params.id}`, `${result.deleted?.station_name || ""} (${result.deleted?.permit_no || ""}) 삭제`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.post("/occupancy/permits/:id/renewal", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.processRenewal(req.params.id, req.body, req.user);
+    logActivity(req.user, "점용연장변경", `ID:${req.params.id}`, `모드:${result.mode}, 상태:${req.body.renewal_status || ""}`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.post("/occupancy/history", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.addHistoryItem(req.body, req.user);
+    logActivity(req.user, "점용이력추가", `${req.body.station_name || req.body.station_code}`, `${req.body.permit_type || ""} - ${req.body.history_type || ""}`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.put("/occupancy/history/:id", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.updateHistoryItem(req.params.id, req.body, req.user);
+    logActivity(req.user, "점용이력수정", `이력ID:${req.params.id}`, `${req.body.permit_type || ""} - ${req.body.history_type || ""}`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.delete("/occupancy/history/:id", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.deleteHistoryItem(req.params.id);
+    logActivity(req.user, "점용이력삭제", `이력ID:${req.params.id}`, "과거 점용이력 삭제", req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.post("/occupancy/bulk-import", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.bulkImportFromJson(req.body, req.user);
+    logActivity(req.user, "점용엑셀반영", `허가:${result.permitInserted + result.permitUpdated}건, 이력:${result.historyInserted}건`, `방식:${result.mode}`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.post("/occupancy/upload/validate", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.validateRoundTripExcel(req.body);
+    res.json({ success: true, ...result });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.post("/occupancy/upload/apply", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.applyRoundTripImport(req.body, req.user);
+    logActivity(req.user, "점용엑셀반영", `수정:${result.updatedCount}건, 신규:${result.createdCount}건`, `이력자동백업:${result.historyBackedUpCount}건`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+router.get("/occupancy/export-data", verifyToken, async (req, res) => {
+  try {
+    const data = await occupancyService.getExportData();
+    res.json({ success: true, ...data });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
 module.exports = router;

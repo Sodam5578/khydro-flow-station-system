@@ -58,6 +58,7 @@ class App {
     try {
       if (window.calibrationManager) window.calibrationManager.init();
       if (window.equipmentManager) window.equipmentManager.init();
+      if (window.occupancyManager) window.occupancyManager.init();
     } catch(e) {
       console.error(e);
     }
@@ -173,6 +174,7 @@ class App {
       "maintenance": "2026년 유지관리 과업 총괄 관제",
       "calibration": "2026년 유속계 검정 관리",
       "equipment": "전국 관측시설 장비 및 물품 통합 관리",
+      "occupancy": "하천·도로 점용현황 및 만료·연장 관리",
       "schedules": "팀원 업무 및 현장점검 일정 관리",
       "monitor": "전국 자동유량 실시간 관측자료 품질 모니터링",
       "error-ledger": "전국 자동유량 모니터링 조치·오류관리대장",
@@ -214,6 +216,10 @@ class App {
       if (window.equipmentManager) {
         window.equipmentManager.onTabActivated();
       }
+    } else if (tabName === "occupancy") {
+      if (window.occupancyManager) {
+        window.occupancyManager.onTabActivated();
+      }
     } else if (tabName === "schedules") {
       if (window.scheduleManager) {
         window.scheduleManager.loadSchedules();
@@ -240,6 +246,9 @@ class App {
     } else if (tabName === "dashboard") {
       if (window.statsManager) {
         window.statsManager.update();
+      }
+      if (window.occupancyManager) {
+        window.occupancyManager.refreshDashboardWidget();
       }
     } else if (tabName === "settings") {
       this.loadSmtpConfig();

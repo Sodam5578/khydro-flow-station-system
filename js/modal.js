@@ -184,6 +184,9 @@ class ModalManager {
     if (window.maintenanceHistoryManager) {
       window.maintenanceHistoryManager.loadStationHistory(st.id);
     }
+    if (window.occupancyManager) {
+      window.occupancyManager.loadStationDetailOccupancy(st);
+    }
   }
 
   renderChecklistHtml(st) {
@@ -452,6 +455,11 @@ class ModalManager {
           <td colspan="3" style="color:#b91c1c; font-weight:600;">${st.memo || "특이사항 없음"}</td>
         </tr>
       </table>
+
+      <div class="detail-section-title" style="margin-top:1.25rem;">📜 하천·도로 점용현황 (만료·특이사항·과거이력)</div>
+      <div id="station-occupancy-container-${st.id}" style="margin-bottom:1.25rem;">
+        <div style="text-align:center; padding:0.9rem; color:#64748b;">⏳ 점용현황을 불러오는 중...</div>
+      </div>
 
       <div class="detail-section-title" style="margin-top:1.25rem;">🛠️ 2026년 유지관리 과업 체크리스트 (관리자 상태 변경)</div>
       <div id="station-checklist-container-${st.id}">

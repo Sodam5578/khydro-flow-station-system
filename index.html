@@ -23,6 +23,11 @@
   <!-- Custom CSS -->
   <link rel="stylesheet" href="css/main.css?v=5.0">
   <link rel="stylesheet" href="css/leaflet-custom.css?v=4.2">
+  <style>
+    @media (max-width: 960px) {
+      #occ-ledger-station-view { grid-template-columns: 1fr !important; }
+    }
+  </style>
 </head>
 <body>
 
@@ -73,6 +78,10 @@
         <button class="nav-item" data-tab="equipment">
           <span class="nav-icon">📦</span>
           <span>장비 관리</span>
+        </button>
+        <button class="nav-item" data-tab="occupancy">
+          <span class="nav-icon">📜</span>
+          <span>점용현황 관리</span>
         </button>
         <button class="nav-item" data-tab="schedules">
           <span class="nav-icon">📅</span>
@@ -190,6 +199,24 @@
                 <div class="kpi-value" id="kpi-solar-stations">42개소</div>
                 <div class="kpi-sub">친환경 독립전원 지점</div>
               </div>
+            </div>
+          </div>
+
+          <!-- Occupancy Expiry Alert Banner (Dashboard) -->
+          <div id="dashboard-occupancy-alert" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; background:linear-gradient(135deg, #fffbeb 0%, #fef2f2 100%); border:1px solid #fed7aa; border-radius:12px; padding:12px 18px; margin-bottom:1.25rem;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <span style="font-size:1.3rem;">⏰</span>
+              <div>
+                <div style="font-weight:800; color:#9a3412; font-size:0.9rem;">하천·도로 점용기간 만료 도래 현황 <span id="dash-occ-total" style="font-weight:600; color:#64748b; font-size:0.78rem; margin-left:6px;"></span></div>
+                <div style="font-size:0.78rem; color:#7c2d12;">만료 예정 지점을 사전에 확인하여 연장·변경 신청 일정을 관리하세요.</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" onclick="window.occupancyManager.jumpToExpiryBucket('expired')" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; font-weight:800; font-size:0.78rem;">만료경과 <span id="dash-occ-expired">0건</span></button>
+              <button type="button" class="btn btn-sm" onclick="window.occupancyManager.jumpToExpiryBucket('urgent_90')" style="background:#ffedd5; color:#c2410c; border:1px solid #fdba74; font-weight:800; font-size:0.78rem;">3개월 이내 <span id="dash-occ-u90">0건</span></button>
+              <button type="button" class="btn btn-sm" onclick="window.occupancyManager.jumpToExpiryBucket('soon_180')" style="background:#fef9c3; color:#a16207; border:1px solid #fde047; font-weight:800; font-size:0.78rem;">6개월 이내 <span id="dash-occ-s180">0건</span></button>
+              <button type="button" class="btn btn-sm" onclick="window.occupancyManager.jumpToExpiryBucket('year_365')" style="background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd; font-weight:800; font-size:0.78rem;">1년 내 <span id="dash-occ-y365">0건</span></button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.jumpToExpiryBucket('ALL')" style="font-size:0.78rem; font-weight:700;">점용현황 바로가기 ↗</button>
             </div>
           </div>
 
@@ -2853,6 +2880,353 @@
           </div>
         </section>
 
+        <!-- 11. OCCUPANCY PERMITS VIEW (하천·도로 점용현황 관리) -->
+        <section class="view-panel" id="view-occupancy" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:1rem;">
+            <div>
+              <h2 style="margin:0; font-size:1.25rem; font-weight:800; color:#0f172a;">📜 하천·도로 점용현황 및 만료·연장 관리</h2>
+              <div id="occ-header-meta" style="font-size:0.82rem; color:#64748b; margin-top:2px;">점용현황을 불러오는 중...</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.openFormModal(null)">➕ 신규 점용 등록</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.exportExcel()" style="color:#047857; border-color:#6ee7b7; background:#ecfdf5; font-weight:700;">📥 표준 엑셀 다운로드 (.xlsx)</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.switchSubTab('excel')" style="color:#6d28d9; border-color:#c4b5fd; background:#f5f3ff; font-weight:700;">📤 엑셀 일괄 업로드</button>
+            </div>
+          </div>
+
+          <!-- Sub-Tabs -->
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:1rem;">
+            <button type="button" class="btn btn-sm occ-subtab-btn active" data-subtab="expiry" onclick="window.occupancyManager.switchSubTab('expiry')" style="background:#1e40af; color:#ffffff; border:1px solid #1e40af; font-weight:700;">⏰ 만료·연장 집중관리</button>
+            <button type="button" class="btn btn-sm occ-subtab-btn" data-subtab="ledger" onclick="window.occupancyManager.switchSubTab('ledger')" style="background:#ffffff; color:#475569; border:1px solid #cbd5e1; font-weight:700;">📋 전체 점용관리대장 (하천/도로)</button>
+            <button type="button" class="btn btn-sm occ-subtab-btn" data-subtab="excel" onclick="window.occupancyManager.switchSubTab('excel')" style="background:#ffffff; color:#475569; border:1px solid #cbd5e1; font-weight:700;">📥 엑셀 일괄 관리</button>
+          </div>
+
+          <!-- SUB-TAB 1: EXPIRY & RENEWAL FOCUS -->
+          <div id="occ-panel-expiry">
+            <!-- 5 KPI Filter Cards -->
+            <div class="kpi-grid" style="margin-bottom:1rem;">
+              <div class="kpi-card" onclick="window.occupancyManager.clickKpiFilter('expired')" style="cursor:pointer; border-left:4px solid #dc2626;" title="클릭하여 만료경과 건 필터링">
+                <div class="kpi-icon" style="background:#fee2e2; color:#dc2626;">🚨</div>
+                <div class="kpi-content">
+                  <div class="kpi-label">만료 경과 / 연장중</div>
+                  <div class="kpi-value" id="occ-kpi-expired" style="color:#b91c1c;">0건</div>
+                  <div class="kpi-sub">즉시 연장 확인 필요</div>
+                </div>
+              </div>
+              <div class="kpi-card" onclick="window.occupancyManager.clickKpiFilter('urgent_90')" style="cursor:pointer; border-left:4px solid #ea580c;" title="클릭하여 3개월 이내 만료 필터링">
+                <div class="kpi-icon" style="background:#ffedd5; color:#ea580c;">🔥</div>
+                <div class="kpi-content">
+                  <div class="kpi-label">긴급 도래 (3개월 이내)</div>
+                  <div class="kpi-value" id="occ-kpi-u90" style="color:#c2410c;">0건</div>
+                  <div class="kpi-sub">D-90 이내 신청 대상</div>
+                </div>
+              </div>
+              <div class="kpi-card" onclick="window.occupancyManager.clickKpiFilter('soon_180')" style="cursor:pointer; border-left:4px solid #ca8a04;" title="클릭하여 6개월 이내 만료 필터링">
+                <div class="kpi-icon" style="background:#fef9c3; color:#ca8a04;">⏳</div>
+                <div class="kpi-content">
+                  <div class="kpi-label">사전 준비 (6개월 이내)</div>
+                  <div class="kpi-value" id="occ-kpi-s180" style="color:#a16207;">0건</div>
+                  <div class="kpi-sub">D-91 ~ D-180 준비</div>
+                </div>
+              </div>
+              <div class="kpi-card" onclick="window.occupancyManager.clickKpiFilter('year_365')" style="cursor:pointer; border-left:4px solid #2563eb;" title="클릭하여 1년 내 만료 예정 필터링">
+                <div class="kpi-icon blue">📅</div>
+                <div class="kpi-content">
+                  <div class="kpi-label">1년 내 만료 예정</div>
+                  <div class="kpi-value" id="occ-kpi-y365" style="color:#1d4ed8;">0건</div>
+                  <div class="kpi-sub">D-181 ~ D-365 예정</div>
+                </div>
+              </div>
+              <div class="kpi-card" onclick="window.occupancyManager.resetFilters()" style="cursor:pointer; border-left:4px solid #0f766e;" title="클릭하여 전체 보기">
+                <div class="kpi-icon green">📜</div>
+                <div class="kpi-content">
+                  <div class="kpi-label">전체 점용허가</div>
+                  <div class="kpi-value" id="occ-kpi-total">0건</div>
+                  <div class="kpi-sub" id="occ-kpi-total-sub">-</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Charts & Summary Grid -->
+            <div class="dashboard-grid" style="margin-bottom:1rem;">
+              <div class="card">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                  <div class="card-title"><span>📊</span> 연도별 점용 만료 분포 (막대 클릭 시 해당 연도 필터링)</div>
+                  <span id="occ-year-filter-pill" style="display:none; align-items:center; background:#dbeafe; color:#1e40af; padding:2px 10px; border-radius:999px; font-size:0.75rem; font-weight:700;"></span>
+                </div>
+                <div class="card-body" style="height:230px; position:relative;">
+                  <canvas id="occ-expiry-year-chart"></canvas>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title"><span>🗂️</span> 구분별 · 권역별 점용현황 요약</div>
+                </div>
+                <div class="card-body" style="padding:0.75rem; display:flex; flex-direction:column; gap:10px;">
+                  <table class="custom-table" style="width:100%; font-size:0.77rem;">
+                    <thead>
+                      <tr>
+                        <th style="text-align:center;">구분</th>
+                        <th style="text-align:center;">총 건수</th>
+                        <th style="text-align:center;">관측소</th>
+                        <th style="text-align:center;">영구</th>
+                        <th style="text-align:center;">기간제</th>
+                        <th style="text-align:center;">협의/기타</th>
+                      </tr>
+                    </thead>
+                    <tbody id="occ-summary-by-type"></tbody>
+                  </table>
+                  <table class="custom-table" style="width:100%; font-size:0.77rem;">
+                    <thead>
+                      <tr>
+                        <th style="text-align:center;">권역 (클릭 필터)</th>
+                        <th style="text-align:center;">관측소</th>
+                        <th style="text-align:center;">하천</th>
+                        <th style="text-align:center;">도로</th>
+                        <th style="text-align:center;">합계</th>
+                        <th style="text-align:center;">1년내 만료</th>
+                      </tr>
+                    </thead>
+                    <tbody id="occ-summary-by-region"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Filter Bar (Expiry View) -->
+            <div class="card">
+              <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div class="card-title"><span>⏰</span> 만료 도래순 점용 연장·변경 관리 목록 (<b id="occ-expiry-count">0</b>건)</div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.resetFilters()" style="font-size:0.75rem;">🔄 필터 초기화</button>
+              </div>
+              <div class="card-body">
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px;">
+                  <select id="occ-filter-type" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('expiry')">
+                    <option value="ALL">구분 전체</option>
+                    <option value="하천점용">하천점용</option>
+                    <option value="도로점용">도로점용</option>
+                  </select>
+                  <select id="occ-filter-region" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('expiry')">
+                    <option value="ALL">권역 전체</option>
+                    <option value="한강">한강</option>
+                    <option value="낙동강">낙동강</option>
+                    <option value="금강">금강</option>
+                    <option value="영산강">영산강</option>
+                  </select>
+                  <select id="occ-filter-applicant" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('expiry')">
+                    <option value="ALL">신청기관 전체</option>
+                  </select>
+                  <select id="occ-filter-expiry" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('expiry')">
+                    <option value="ALL">만료상태 전체</option>
+                    <option value="expired">만료경과</option>
+                    <option value="urgent_90">긴급 (3개월 이내)</option>
+                    <option value="soon_180">사전준비 (6개월 이내)</option>
+                    <option value="year_365">예정 (1년 이내)</option>
+                    <option value="normal">정상 (1년 이상)</option>
+                    <option value="permanent">영구 점용</option>
+                    <option value="consultation">협의·기타</option>
+                  </select>
+                  <select id="occ-filter-renewal" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('expiry')">
+                    <option value="ALL">연장상태 전체</option>
+                    <option value="연장준비">연장준비</option>
+                    <option value="연장신청중">연장신청중</option>
+                    <option value="변경신청중">변경신청중</option>
+                    <option value="갱신완료">갱신완료</option>
+                    <option value="해당없음">해당없음</option>
+                  </select>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; font-weight:600; color:#334155; cursor:pointer; padding:4px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px;">
+                    <input type="checkbox" id="occ-filter-remarks" onchange="window.occupancyManager.onFilterChange('expiry')"> 특이사항(비고) 있음
+                  </label>
+                  <select id="occ-filter-sort" class="form-select" style="width:auto; font-size:0.8rem; font-weight:700; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onchange="window.occupancyManager.onSortSelectChange('expiry')">
+                    <option value="expiry:asc">정렬: 만료 임박순 (경과 포함 ▲)</option>
+                    <option value="upcoming:asc">정렬: 다가올 만료 임박순 (예정 우선 ▲)</option>
+                    <option value="expiry:desc">정렬: 만료 여유순 (늦은 날짜 ▼)</option>
+                    <option value="station_name:asc">정렬: 관측소명 가나다순 (▲)</option>
+                    <option value="station_name:desc">정렬: 관측소명 역순 (▼)</option>
+                    <option value="region:asc">정렬: 권역별 묶어보기 (▲)</option>
+                    <option value="permit_agency:asc">정렬: 허가기관별 묶어보기 (▲)</option>
+                    <option value="applicant_agency:asc">정렬: 신청기관별 묶어보기 (▲)</option>
+                    <option value="area_sqm:desc">정렬: 점용면적 큰 순 (▼)</option>
+                    <option value="seq_no:asc">정렬: 대장 기본순 (엑셀 순번)</option>
+                  </select>
+                  <input type="text" id="occ-filter-search" class="form-input" placeholder="관측소명, 코드, 허가번호, 허가기관, 비고 검색..." oninput="window.occupancyManager.onFilterChange('expiry')" style="flex:1; min-width:200px; height:34px; font-size:0.81rem;">
+                </div>
+
+                <div class="table-responsive" style="max-height:58vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+                  <table class="custom-table" style="width:100%; font-size:0.79rem;">
+                    <thead style="position:sticky; top:0; z-index:2; background:#f1f5f9;">
+                      <tr>
+                        <th style="width:96px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">D-Day <span class="occ-sort-ind">▲</span></th>
+                        <th style="width:66px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_type')" data-sort-col="permit_type">구분 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:66px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('region')" data-sort-col="region">권역 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:150px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('station_name')" data-sort-col="station_name">관측소 (코드·하천) <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:130px;">현행 허가번호</th>
+                        <th style="min-width:140px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_agency')" data-sort-col="permit_agency">허가기관 / 신청기관 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:108px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">만료일 <span class="occ-sort-ind">▲</span></th>
+                        <th style="width:96px; text-align:center;">연장상태</th>
+                        <th style="min-width:200px;">비고 (특이사항)</th>
+                        <th style="width:200px; text-align:center;">관리</th>
+                      </tr>
+                    </thead>
+                    <tbody id="occ-expiry-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 2: FULL LEDGER (지점별 통합 조회 기본 + 건별 표 전환) -->
+          <div id="occ-panel-ledger" style="display:none;">
+            <div class="card">
+              <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <div class="card-title"><span>📋</span> 전체 점용관리대장 (<b id="occ-ledger-count">0</b>)</div>
+                  <div style="display:inline-flex; background:#f1f5f9; padding:3px; border-radius:8px; border:1px solid #cbd5e1;">
+                    <button type="button" class="btn btn-sm occ-ledger-mode-btn active" data-mode="station" onclick="window.occupancyManager.switchLedgerViewMode('station')" style="border:none; border-radius:6px; padding:4px 10px; font-size:0.76rem; font-weight:700; background:#1e40af; color:#ffffff;">🏢 지점별 통합 조회 (최신·과거 비교)</button>
+                    <button type="button" class="btn btn-sm occ-ledger-mode-btn" data-mode="table" onclick="window.occupancyManager.switchLedgerViewMode('table')" style="border:none; border-radius:6px; padding:4px 10px; font-size:0.76rem; font-weight:700; background:transparent; color:#475569;">📋 허가건별 표 보기</button>
+                  </div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.openFormModal(null)">➕ 신규 등록</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.resetFilters()">🔄 초기화</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px;">
+                  <select id="occ-ledger-type" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('ledger')">
+                    <option value="ALL">구분 전체</option>
+                    <option value="하천점용">하천점용</option>
+                    <option value="도로점용">도로점용</option>
+                  </select>
+                  <select id="occ-ledger-region" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('ledger')">
+                    <option value="ALL">권역 전체</option>
+                    <option value="한강">한강</option>
+                    <option value="낙동강">낙동강</option>
+                    <option value="금강">금강</option>
+                    <option value="영산강">영산강</option>
+                  </select>
+                  <select id="occ-ledger-applicant" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('ledger')">
+                    <option value="ALL">신청기관 전체</option>
+                  </select>
+                  <select id="occ-ledger-expiry" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('ledger')">
+                    <option value="ALL">만료상태 전체</option>
+                    <option value="expired">만료경과</option>
+                    <option value="urgent_90">긴급 (3개월 이내)</option>
+                    <option value="soon_180">사전준비 (6개월 이내)</option>
+                    <option value="year_365">예정 (1년 이내)</option>
+                    <option value="normal">정상 (1년 이상)</option>
+                    <option value="permanent">영구 점용</option>
+                    <option value="consultation">협의·기타</option>
+                  </select>
+                  <select id="occ-ledger-renewal" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('ledger')">
+                    <option value="ALL">연장상태 전체</option>
+                    <option value="연장준비">연장준비</option>
+                    <option value="연장신청중">연장신청중</option>
+                    <option value="변경신청중">변경신청중</option>
+                    <option value="갱신완료">갱신완료</option>
+                    <option value="해당없음">해당없음</option>
+                  </select>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; font-weight:600; color:#334155; cursor:pointer; padding:4px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px;">
+                    <input type="checkbox" id="occ-ledger-remarks" onchange="window.occupancyManager.onFilterChange('ledger')"> 특이사항(비고) 있음
+                  </label>
+                  <select id="occ-ledger-sort" class="form-select" style="width:auto; font-size:0.8rem; font-weight:700; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onchange="window.occupancyManager.onSortSelectChange('ledger')">
+                    <option value="expiry:asc">정렬: 만료 임박순 (경과 포함 ▲)</option>
+                    <option value="upcoming:asc">정렬: 다가올 만료 임박순 (예정 우선 ▲)</option>
+                    <option value="expiry:desc">정렬: 만료 여유순 (늦은 날짜 ▼)</option>
+                    <option value="station_name:asc">정렬: 관측소명 가나다순 (▲)</option>
+                    <option value="station_name:desc">정렬: 관측소명 역순 (▼)</option>
+                    <option value="region:asc">정렬: 권역별 묶어보기 (▲)</option>
+                    <option value="permit_agency:asc">정렬: 허가기관별 묶어보기 (▲)</option>
+                    <option value="applicant_agency:asc">정렬: 신청기관별 묶어보기 (▲)</option>
+                    <option value="area_sqm:desc">정렬: 점용면적 큰 순 (▼)</option>
+                    <option value="seq_no:asc">정렬: 대장 기본순 (엑셀 순번)</option>
+                  </select>
+                  <input type="text" id="occ-ledger-search" class="form-input" placeholder="관측소명, 코드, 허가번호, 허가기관, 비고 검색..." oninput="window.occupancyManager.onFilterChange('ledger')" style="flex:1; min-width:200px; height:34px; font-size:0.81rem;">
+                </div>
+
+                <!-- Mode 1: Station-Grouped Master-Detail Split View -->
+                <div id="occ-ledger-station-view" style="display:grid; grid-template-columns: minmax(300px, 370px) minmax(0, 1fr); gap:14px; align-items:start;">
+                  <!-- Left: Station List -->
+                  <div style="border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc; overflow:hidden;">
+                    <div style="padding:8px 12px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; font-size:0.78rem; font-weight:700; color:#334155;">
+                      <span>관측소 목록 (<b id="occ-station-list-count" style="color:#1e40af;">0</b>개소)</span>
+                      <span style="font-size:0.72rem; color:#64748b;">클릭 시 우측 상세 표시</span>
+                    </div>
+                    <div id="occ-station-list-container" style="max-height:66vh; overflow-y:auto; padding:6px;"></div>
+                  </div>
+
+                  <!-- Right: Selected Station Latest vs History Comparison Panel -->
+                  <div id="occ-station-detail-panel" style="border:1px solid #cbd5e1; border-radius:10px; background:#ffffff; min-height:420px; max-height:72vh; overflow-y:auto; padding:14px;">
+                    <div style="text-align:center; padding:4rem 1rem; color:#94a3b8;">좌측 목록에서 관측소를 선택하면 최신 허가와 과거 점용이력을 한눈에 비교할 수 있습니다.</div>
+                  </div>
+                </div>
+
+                <!-- Mode 2: Flat Table View -->
+                <div id="occ-ledger-table-view" class="table-responsive" style="display:none; max-height:65vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+                  <table class="custom-table" style="width:100%; font-size:0.78rem;">
+                    <thead style="position:sticky; top:0; z-index:2; background:#f1f5f9;">
+                      <tr>
+                        <th style="width:45px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('seq_no')" data-sort-col="seq_no">No <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:74px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_type')" data-sort-col="permit_type">구분 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:66px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('region')" data-sort-col="region">권역 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:145px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('station_name')" data-sort-col="station_name">관측소 (코드·하천) <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:125px;">현행(최신) 허가번호</th>
+                        <th style="min-width:125px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_agency')" data-sort-col="permit_agency">허가기관 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:110px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('applicant_agency')" data-sort-col="applicant_agency">신청기관 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:148px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">점용기간 / D-Day <span class="occ-sort-ind">▲</span></th>
+                        <th style="width:76px; text-align:right; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('area_sqm')" data-sort-col="area_sqm">면적 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:130px;">점용내용</th>
+                        <th style="min-width:190px;">비고 (특이사항)</th>
+                        <th style="width:165px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('historyCount')" data-sort-col="historyCount">이력 / 관리 <span class="occ-sort-ind">⇅</span></th>
+                      </tr>
+                    </thead>
+                    <tbody id="occ-ledger-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 3: EXCEL IMPORT / EXPORT -->
+          <div id="occ-panel-excel" style="display:none;">
+            <div class="dashboard-grid">
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title"><span>📥</span> 표준 통합 점용관리대장 엑셀 다운로드</div>
+                </div>
+                <div class="card-body">
+                  <p style="font-size:0.84rem; color:#475569; line-height:1.6; margin-top:0;">
+                    현재 시스템에 반영된 점용현황을 KIHS 관리대장 서식(<code>맑은 고딕</code>, 회색 헤더, 이중선 테두리) 그대로 <b>3개 시트</b>(<code>하천점용</code>, <code>도로점용</code>, <code>과거이력포함 점용현황</code>)로 내려받습니다.
+                  </p>
+                  <button type="button" class="btn btn-primary" onclick="window.occupancyManager.exportExcel()" style="background:#047857; border-color:#047857;">
+                    📥 통합 점용관리대장 엑셀 다운로드 (.xlsx)
+                  </button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title"><span>📤</span> 통합 점용관리대장 엑셀 일괄 업로드</div>
+                </div>
+                <div class="card-body">
+                  <p style="font-size:0.84rem; color:#475569; line-height:1.6; margin-top:0;">
+                    다운로드한 엑셀 파일의 <code>하천점용</code>·<code>도로점용</code> 시트를 수정하거나 신규 행(<code>점용ID</code> 공란)을 추가해 올리면, <b>변경·신규 내역(Diff)을 먼저 검증</b>한 뒤 기존 과거이력을 보존하며 안전하게 반영합니다.<br>
+                    <span style="font-size:0.77rem; color:#64748b;">※ 3번 시트(<code>과거이력포함 점용현황</code>)는 조회·보존용이며, 허가번호·만료일 변경 시 기존 허가는 과거이력으로 자동 백업할 수 있습니다.</span>
+                  </p>
+                  <input type="file" id="occ-excel-file-input" accept=".xlsx,.xls" style="display:none;" onchange="if(this.files && this.files[0]) window.occupancyManager.handleExcelUploadFile(this.files[0])">
+                  <div onclick="document.getElementById('occ-excel-file-input').click()" style="border:2px dashed #93c5fd; background:#f8fafc; border-radius:10px; padding:1.5rem; text-align:center; cursor:pointer;">
+                    <div style="font-size:1.8rem; margin-bottom:6px;">📑</div>
+                    <div style="font-weight:700; color:#1e40af; font-size:0.9rem;">클릭하여 통합 점용관리대장 엑셀(.xlsx) 선택</div>
+                    <div style="font-size:0.76rem; color:#64748b; margin-top:4px;">표준 시트(하천점용 · 도로점용 · 과거이력_상세) 자동 인식</div>
+                  </div>
+                  <div id="occ-excel-preview" style="display:none; margin-top:12px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
       </div>
     </main>
   </div>
@@ -4909,6 +5283,335 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       OCCUPANCY MODALS (신규/수정, 연장/변경 처리, 지점별 과거 점용이력 연대기)
+       ========================================================================= -->
+  <!-- 1. Occupancy Create / Edit Modal -->
+  <div class="modal-backdrop" id="occupancy-form-modal" style="z-index: 12000;">
+    <div class="modal-dialog" style="max-width: 780px; width: 95%;">
+      <div class="modal-header">
+        <div class="modal-title" id="occ-form-title">➕ 신규 점용허가 등록</div>
+        <button class="modal-close" onclick="window.occupancyManager.closeFormModal()">✕</button>
+      </div>
+      <form onsubmit="window.occupancyManager.saveFormModal(event)">
+        <div class="modal-body" style="max-height: 74vh; overflow-y: auto;">
+          <input type="hidden" id="occ-form-id">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+            <div style="grid-column: 1 / -1;">
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">관측소 빠른 선택 (자동 입력)</label>
+              <select id="occ-form-station-select" class="form-select" onchange="window.occupancyManager.onStationSelectChange()"></select>
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">점용 구분 *</label>
+              <select id="occ-form-permit-type" class="form-select" required>
+                <option value="하천점용">하천점용</option>
+                <option value="도로점용">도로점용</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">관측소명 *</label>
+              <input type="text" id="occ-form-station-name" class="form-input" required>
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">관측소코드 *</label>
+              <input type="text" id="occ-form-station-code" class="form-input" required>
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">권역명</label>
+              <select id="occ-form-region" class="form-select">
+                <option value="">선택</option>
+                <option value="한강">한강</option>
+                <option value="낙동강">낙동강</option>
+                <option value="금강">금강</option>
+                <option value="영산강">영산강</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">수계명</label>
+              <input type="text" id="occ-form-basin" class="form-input">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">하천명(등급)</label>
+              <input type="text" id="occ-form-river-grade" class="form-input" placeholder="예: 한강(국가)">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">현행 점용허가번호</label>
+              <input type="text" id="occ-form-permit-no" class="form-input" placeholder="예: 제2026-46호">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">변경전 허가번호</label>
+              <input type="text" id="occ-form-prev-permit-no" class="form-input" placeholder="-">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">허가기관</label>
+              <input type="text" id="occ-form-permit-agency" class="form-input" placeholder="예: 원주지방환경청(하천관리과)">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">신청기관 (명의)</label>
+              <input type="text" id="occ-form-applicant-agency" class="form-input" placeholder="예: 한강홍수통제소">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">최초허가일</label>
+              <input type="date" id="occ-form-first-date" class="form-input">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">만료 구분</label>
+              <select id="occ-form-expiry-type" class="form-select" onchange="window.occupancyManager.onExpiryTypeChange()">
+                <option value="DATE">기간제 (만료일 지정)</option>
+                <option value="영구">영구 점용</option>
+                <option value="협의·기타">협의·기타 (-)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">허가만료일</label>
+              <input type="date" id="occ-form-expiry-date" class="form-input">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">점용면적 (㎡)</label>
+              <input type="number" step="0.01" id="occ-form-area" class="form-input">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">설치년도 / 점용년도</label>
+              <div style="display:flex; gap:6px;">
+                <input type="number" id="occ-form-install-year" class="form-input" placeholder="설치년도">
+                <input type="text" id="occ-form-occupancy-year" class="form-input" placeholder="점용년도">
+              </div>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">점용내용</label>
+              <input type="text" id="occ-form-purpose" class="form-input" placeholder="예: 자동유량측정시설 설치">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">명의변경(승계)여부</label>
+              <select id="occ-form-succession-status" class="form-select">
+                <option value="">선택</option>
+                <option value="완료">완료</option>
+                <option value="당초 통제소명의">당초 통제소명의</option>
+                <option value="진행중">진행중</option>
+                <option value="대상아님(협의처리)">대상아님(협의처리)</option>
+                <option value="대상아님(개선보수)">대상아님(개선보수)</option>
+                <option value="확인필요">확인필요</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">승계완료일</label>
+              <input type="date" id="occ-form-succession-date" class="form-input">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">연장·변경 진행상태</label>
+              <select id="occ-form-renewal-status" class="form-select">
+                <option value="해당없음">해당없음</option>
+                <option value="연장준비">연장준비</option>
+                <option value="연장신청중">연장신청중</option>
+                <option value="변경신청중">변경신청중</option>
+                <option value="갱신완료">갱신완료</option>
+              </select>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="font-size:0.78rem; font-weight:700; color:#92400e;">📌 비고 (특이사항 — 태그 예: [연장진행], [통합허가], [일시점용])</label>
+              <textarea id="occ-form-remarks" class="form-input" rows="2" placeholder="특이사항이나 연장 관련 참고 내용을 입력하세요"></textarea>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">연장·변경 진행 메모</label>
+              <input type="text" id="occ-form-renewal-memo" class="form-input" placeholder="담당자 연락처, 공문 접수번호 등">
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="font-size:0.78rem; font-weight:700; color:#64748b;">검증메모 (내부확인용)</label>
+              <input type="text" id="occ-form-verify-memo" class="form-input" placeholder="내부 대조 확인 메모">
+            </div>
+            <div id="occ-form-init-hist-wrap" style="grid-column: 1 / -1; display:flex; align-items:center; gap:6px; font-size:0.8rem; color:#1e40af; font-weight:600;">
+              <input type="checkbox" id="occ-form-add-init-hist" checked>
+              <label for="occ-form-add-init-hist" style="cursor:pointer;">신규 등록 시 지점 과거 점용이력에도 최초 허가 이력 자동 추가</label>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
+          <button type="button" id="occ-form-delete-btn" class="btn btn-outline btn-sm" style="color:#dc2626; border-color:#fca5a5;" onclick="window.occupancyManager.deleteCurrentPermit()">🗑️ 삭제</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeFormModal()">취소</button>
+            <button type="submit" class="btn btn-primary btn-sm">💾 저장</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. Occupancy Renewal / Change Modal -->
+  <div class="modal-backdrop" id="occupancy-renewal-modal" style="z-index: 12100;">
+    <div class="modal-dialog" style="max-width: 700px; width: 95%;">
+      <div class="modal-header">
+        <div class="modal-title">🔄 점용기간 연장 · 변경 처리</div>
+        <button class="modal-close" onclick="window.occupancyManager.closeRenewalModal()">✕</button>
+      </div>
+      <form onsubmit="window.occupancyManager.submitRenewalModal(event)">
+        <div class="modal-body" style="max-height: 76vh; overflow-y: auto;">
+          <input type="hidden" id="occ-ren-id">
+          <div id="occ-ren-summary" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:12px;"></div>
+
+          <input type="hidden" id="occ-ren-mode" value="complete">
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:12px;">
+            <button type="button" id="occ-ren-tab-status" onclick="window.occupancyManager.setRenewalMode('status_only')" style="padding:8px 10px; border-radius:8px; border:1.5px solid #cbd5e1; background:#ffffff; color:#475569; font-weight:700; font-size:0.8rem; cursor:pointer;">
+              ⏳ ① 진행상태 기록 (신청중·준비)
+            </button>
+            <button type="button" id="occ-ren-tab-complete" onclick="window.occupancyManager.setRenewalMode('complete')" style="padding:8px 10px; border-radius:8px; border:1.5px solid #1e40af; background:#eff6ff; color:#1e3a8a; font-weight:800; font-size:0.8rem; cursor:pointer;">
+              ✅ ② 새 허가증 등록 (연장·변경 완료)
+            </button>
+          </div>
+
+          <div id="occ-ren-status-fields" style="display:none;">
+            <div style="margin-bottom:10px;">
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">진행 상태</label>
+              <select id="occ-ren-status" class="form-select">
+                <option value="연장준비">연장준비</option>
+                <option value="연장신청중">연장신청중</option>
+                <option value="변경신청중">변경신청중</option>
+                <option value="해당없음">해당없음 (초기화)</option>
+              </select>
+            </div>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.79rem; color:#1e40af; font-weight:600; margin-bottom:10px; cursor:pointer;">
+              <input type="checkbox" id="occ-ren-record-hist"> 진행 내역을 지점 과거이력에도 함께 남기기
+            </label>
+          </div>
+
+          <div id="occ-ren-complete-fields" style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px; margin-bottom:12px;">
+            <div style="font-size:0.77rem; color:#1e40af; font-weight:700; margin-bottom:9px; line-height:1.45;">
+              ✅ 완료 저장 시 <b>기존 허가증</b>은 과거이력·변경전 번호로 안전하게 보존되고, 아래 입력한 <b>새 연장·변경 허가증(기간·허가기관 포함)</b>이 현행 최신 허가로 반영됩니다.
+            </div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:8px;">
+              <div>
+                <label style="font-size:0.76rem; font-weight:700;">이력 구분</label>
+                <select id="occ-ren-hist-type" class="form-select">
+                  <option value="기간연장 허가(시스템갱신)">기간연장 허가(시스템갱신)</option>
+                  <option value="연장·변경 허가(시스템갱신)">연장·변경 허가(시스템갱신)</option>
+                  <option value="변경허가(시스템갱신)">변경허가(시스템갱신)</option>
+                  <option value="권리의무승계(시스템갱신)">권리의무승계(시스템갱신)</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:0.76rem; font-weight:700;">신규 점용허가번호</label>
+                <input type="text" id="occ-ren-new-permit-no" class="form-input" placeholder="변경 없으면 기존 번호 유지">
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <label style="font-size:0.76rem; font-weight:700;">허가기관 <span style="font-weight:500; color:#1d4ed8;">(예: 국토관리청 → 유역환경청 등 변경 시 직접 수정)</span></label>
+                <input type="text" id="occ-ren-new-agency" class="form-input" placeholder="허가기관 입력">
+              </div>
+              <div>
+                <label style="font-size:0.76rem; font-weight:700;">신청기관 (명의)</label>
+                <input type="text" id="occ-ren-new-applicant" class="form-input">
+              </div>
+              <div>
+                <label style="font-size:0.76rem; font-weight:700;">점용면적 (㎡)</label>
+                <input type="number" step="0.01" id="occ-ren-new-area" class="form-input">
+              </div>
+              <div>
+                <label style="font-size:0.76rem; font-weight:700;">새 시작일 (허가개시일)</label>
+                <input type="date" id="occ-ren-new-start" class="form-input">
+              </div>
+              <div>
+                <label style="font-size:0.76rem; font-weight:700;">새 만료 구분</label>
+                <select id="occ-ren-new-expiry-type" class="form-select" onchange="window.occupancyManager.onRenewalExpiryTypeChange()">
+                  <option value="DATE">기간제 (만료일 지정)</option>
+                  <option value="영구">영구 점용</option>
+                  <option value="협의·기타">협의·기타</option>
+                </select>
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                  <label style="font-size:0.76rem; font-weight:700; margin:0;">새 허가만료일</label>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:1px 7px; font-size:0.7rem; background:#ffffff;" onclick="window.occupancyManager.extendRenewalExpiry(3)">+3년</button>
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:1px 7px; font-size:0.7rem; background:#ffffff;" onclick="window.occupancyManager.extendRenewalExpiry(5)">+5년</button>
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:1px 7px; font-size:0.7rem; background:#ffffff;" onclick="window.occupancyManager.extendRenewalExpiry(10)">+10년</button>
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:1px 7px; font-size:0.7rem; background:#ffffff;" onclick="window.occupancyManager.extendRenewalExpiry(5, true)">+5년 말일(12.31)</button>
+                  </div>
+                </div>
+                <input type="date" id="occ-ren-new-expiry-date" class="form-input">
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <label style="font-size:0.76rem; font-weight:700;">점용내용 (변경 시 수정)</label>
+                <input type="text" id="occ-ren-new-purpose" class="form-input">
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:10px;">
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">발급·처리 기준일</label>
+              <input type="date" id="occ-ren-issue-date" class="form-input">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">진행/완료 메모</label>
+              <input type="text" id="occ-ren-memo" class="form-input" placeholder="예: 26.12.22. 연장 허가증 수령">
+            </div>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+              <label style="font-size:0.78rem; font-weight:700; color:#92400e; margin:0;">비고 (특이사항) 업데이트</label>
+              <label id="occ-ren-tag-clean-wrap" style="display:none; align-items:center; gap:5px; font-size:0.74rem; color:#1e40af; font-weight:600; cursor:pointer;">
+                <input type="checkbox" id="occ-ren-clean-tag" checked onchange="window.occupancyManager.previewCleanedRemarks()"> [연장진행] 태그를 [연장완료]로 자동 전환
+              </label>
+            </div>
+            <textarea id="occ-ren-new-remarks" class="form-input" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer" style="justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeRenewalModal()">취소</button>
+          <button type="submit" id="occ-ren-submit-btn" class="btn btn-primary btn-sm">✅ 처리 저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. Station Historical Occupancy Timeline Modal (z-index above Detail Modal) -->
+  <div class="modal-backdrop" id="occupancy-history-modal" style="z-index: 12500;">
+    <div class="modal-dialog" style="max-width: 860px; width: 95%;">
+      <div class="modal-header">
+        <div class="modal-title" id="occ-hist-modal-title">📜 과거 점용이력 연대기</div>
+        <button class="modal-close" onclick="window.occupancyManager.closeHistoryModal()">✕</button>
+      </div>
+      <div class="modal-body" style="max-height: 76vh; overflow-y: auto; background:#f8fafc;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm occ-hist-filter-btn" data-ptype="ALL" onclick="window.occupancyManager.loadHistoryModalList('ALL')" style="border:1px solid #cbd5e1; font-weight:700;">전체</button>
+            <button type="button" class="btn btn-sm occ-hist-filter-btn" data-ptype="하천점용" onclick="window.occupancyManager.loadHistoryModalList('하천점용')" style="border:1px solid #cbd5e1; font-weight:700;">하천점용</button>
+            <button type="button" class="btn btn-sm occ-hist-filter-btn" data-ptype="도로점용" onclick="window.occupancyManager.loadHistoryModalList('도로점용')" style="border:1px solid #cbd5e1; font-weight:700;">도로점용</button>
+            <button type="button" class="btn btn-outline btn-sm" id="occ-hist-sort-toggle-btn" onclick="window.occupancyManager.toggleHistorySortDir()" style="border-color:#93c5fd; color:#1e40af; background:#eff6ff; font-weight:700;">정렬: 최신순 ▼</button>
+            <span id="occ-hist-total-badge" style="font-size:0.8rem; font-weight:700; color:#1e40af; margin-left:6px;">총 0건</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.toggleAddHistoryForm()">➕ 과거이력 직접 추가</button>
+        </div>
+
+        <!-- Inline Add / Edit History Form -->
+        <form id="occ-hist-add-form" onsubmit="window.occupancyManager.submitHistoryForm(event)" style="display:none; background:#ffffff; border:1px solid #93c5fd; border-radius:10px; padding:12px; margin-bottom:12px;">
+          <input type="hidden" id="occ-hist-edit-id" value="">
+          <div id="occ-hist-form-title" style="font-weight:800; color:#1e3a8a; font-size:0.84rem; margin-bottom:8px;">➕ 신규 점용이력 추가</div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px;">
+            <select id="occ-hist-add-type" class="form-select"><option value="하천점용">하천점용</option><option value="도로점용">도로점용</option></select>
+            <input type="text" id="occ-hist-add-date" class="form-input" placeholder="발급·승계일자 (YYYY-MM-DD)" required>
+            <input type="text" id="occ-hist-add-htype" class="form-input" placeholder="이력유형 (예: 연장허가)">
+            <input type="text" id="occ-hist-add-branch" class="form-input" placeholder="허가브랜치 (기본)">
+            <input type="text" id="occ-hist-add-pno" class="form-input" placeholder="허가번호">
+            <input type="text" id="occ-hist-add-period" class="form-input" placeholder="점용기간 (YYYY-MM-DD ~ YYYY-MM-DD)">
+            <input type="text" id="occ-hist-add-agency" class="form-input" placeholder="허가기관">
+            <input type="text" id="occ-hist-add-holder" class="form-input" placeholder="피허가자(명의)">
+            <input type="text" id="occ-hist-add-area" class="form-input" placeholder="점용면적 (예: 33.9㎡)">
+            <input type="text" id="occ-hist-add-content" class="form-input" placeholder="허가내용(점용목적)" style="grid-column: 1 / -1;">
+            <input type="text" id="occ-hist-add-note" class="form-input" placeholder="비고 / 문서참고 경로" style="grid-column: 1 / -1;">
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeHistoryForm()">취소</button>
+            <button type="submit" id="occ-hist-submit-btn" class="btn btn-primary btn-sm">저장</button>
+          </div>
+        </form>
+
+        <div id="occ-hist-list-container"></div>
+      </div>
+      <div class="modal-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeHistoryModal()">닫기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div class="toast-container" id="toast-container"></div>
 
@@ -4933,8 +5636,9 @@
   <script src="js/logs.js?v=3.7"></script>
   <script src="js/timeseriesChart.js?v=4.6"></script>
   <script src="js/timeseriesMenu.js?v=4.6"></script>
-  <script src="js/modal.js?v=4.6"></script>
+  <script src="js/modal.js?v=4.7"></script>
+  <script src="js/occupancy.js?v=1.6"></script>
   <script src="js/excel.js?v=4.4"></script>
-  <script src="js/app.js?v=4.5"></script>
+  <script src="js/app.js?v=4.6"></script>
 </body>
 </html>
