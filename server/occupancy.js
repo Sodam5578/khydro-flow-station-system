@@ -625,14 +625,17 @@ class OccupancyService {
 
       // 1) 직전 허가 내역이 과거이력에 없으면 누락 방지를 위해 자동 보존
       const oldPnoClean = String(existing.permit_no || "").replace(/\s+/g, "");
+      const oldAreaStr = existing.area_sqm !== null && existing.area_sqm !== undefined ? `${existing.area_sqm}㎡` : "";
       if (oldPnoClean && oldPnoClean !== "-") {
         const existingHist = await dbAll(
-          "SELECT id, permit_no, period_text FROM occupancy_permit_history WHERE station_code = ? AND permit_type = ?",
+          "SELECT id, permit_no, period_text, area_text FROM occupancy_permit_history WHERE station_code = ? AND permit_type = ?",
           [existing.station_code, existing.permit_type]
         );
         const alreadyArchived = existingHist.some((h) => {
           const hp = String(h.permit_no || "").replace(/\s+/g, "");
-          return hp === oldPnoClean && (!existing.period_text || existing.period_text === "-" || String(h.period_text || "").trim() === String(existing.period_text || "").trim());
+          const samePeriod = !existing.period_text || existing.period_text === "-" || String(h.period_text || "").trim() === String(existing.period_text || "").trim();
+          const sameArea = !oldAreaStr || String(h.area_text || "").replace(/\s+/g, "") === oldAreaStr.replace(/\s+/g, "");
+          return hp === oldPnoClean && samePeriod && sameArea;
         });
         if (!alreadyArchived) {
           await this.addHistoryItem({
@@ -648,7 +651,7 @@ class OccupancyService {
             period_text: existing.period_text || "-",
             permit_agency: existing.permit_agency || "-",
             holder_name: existing.applicant_agency || "-",
-            area_text: existing.area_sqm !== null && existing.area_sqm !== undefined ? `${existing.area_sqm}㎡` : "-",
+            area_text: oldAreaStr || "-",
             content: existing.purpose || "",
             note_path: "연장·변경 완료 처리 전 유효 허가 내역 자동 보존"
           }, user, false);
@@ -681,6 +684,9 @@ class OccupancyService {
       }
       if (existing.period_text && newPeriodText !== existing.period_text) {
         changeNotes.push(`점용기간: ${existing.period_text} → ${newPeriodText}`);
+      }
+      if (newArea !== existing.area_sqm) {
+        changeNotes.push(`점용면적: ${existing.area_sqm ?? "-"}㎡ → ${newArea ?? "-"}㎡`);
       }
       if (renewalMemo) changeNotes.push(renewalMemo);
 
@@ -798,7 +804,7 @@ class OccupancyService {
     const issueDate = data.issue_date !== undefined ? String(data.issue_date).trim() : existing.issue_date;
     const baseYear = data.base_year !== undefined
       ? String(data.base_year).trim()
-      : (issueDate ? issueDate.slice(0, 4) : existing.base_year);
+      : (issueDate && issueDate !== "-" ? issueDate.slice(0, 4) : "");
 
     await dbRun(`
       UPDATE occupancy_permit_history SET

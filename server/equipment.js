@@ -1,5 +1,19 @@
 const { db, logActivity } = require("./db");
 
+const CATEGORY_SORT_CASE = `
+  CASE category
+    WHEN 'FLOWMETER' THEN 1
+    WHEN 'WATER_LEVEL' THEN 2
+    WHEN 'CONTROL' THEN 3
+    WHEN 'LIGHTNING' THEN 4
+    WHEN 'CCTV' THEN 5
+    WHEN 'SHELTER' THEN 6
+    WHEN 'MOUNT' THEN 7
+    WHEN 'UNDERWATER' THEN 8
+    WHEN 'ANCILLARY' THEN 9
+    ELSE 10
+  END ASC`;
+
 class EquipmentService {
   /**
    * Helper to execute SQL with Promises
@@ -352,9 +366,9 @@ class EquipmentService {
     const station = await this.get(`SELECT * FROM stations WHERE id = ?`, [stationId]);
     if (!station) return null;
 
-    // Devices linked to this station
+    // Devices linked to this station (유속계·수위계 최우선 정렬)
     const devices = await this.all(
-      `SELECT * FROM equipment_master WHERE station_id = ? ORDER BY category ASC, id ASC`,
+      `SELECT * FROM equipment_master WHERE station_id = ? ORDER BY ${CATEGORY_SORT_CASE}, id ASC`,
       [stationId]
     );
 
@@ -507,18 +521,7 @@ class EquipmentService {
           station_code ${dir},
           CASE WHEN station_name IS NULL OR TRIM(station_name) = '' THEN 1 ELSE 0 END ASC,
           station_name ${dir},
-          CASE category 
-            WHEN 'FLOWMETER' THEN 1 
-            WHEN 'WATER_LEVEL' THEN 2 
-            WHEN 'CONTROL' THEN 3 
-            WHEN 'CCTV' THEN 4 
-            WHEN 'MOUNT' THEN 5 
-            WHEN 'SHELTER' THEN 6 
-            WHEN 'LIGHTNING' THEN 7 
-            WHEN 'UNDERWATER' THEN 8 
-            WHEN 'ANCILLARY' THEN 9 
-            ELSE 10 
-          END ASC,
+          ${CATEGORY_SORT_CASE},
           id ASC
       `;
     }

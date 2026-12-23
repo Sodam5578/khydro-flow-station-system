@@ -289,7 +289,7 @@ class EquipmentManager {
       ? `<span class="badge badge-red" style="font-size:0.68rem; font-weight:700; color:#dc2626; background:#fee2e2; padding:1px 6px;">⚠️ 초과 (${endYr}년 만료)</span>`
       : `<span class="badge badge-green" style="font-size:0.68rem; font-weight:600; padding:1px 6px;">🟢 이내 (${endYr}년 만료)</span>`;
     return `
-      <div style="font-size:0.78rem; line-height:1.35; text-align:center;">
+      <div style="font-size:0.78rem; line-height:1.35; text-align:center; white-space:nowrap;">
         <div><b>${acq}년</b> 취득 · <b>${yrs}년</b> 기준</div>
         <div style="margin-top:2px;">${badge}</div>
       </div>
@@ -314,10 +314,10 @@ class EquipmentManager {
 
     if (!recent && !expire) {
       return `
-        <div style="font-size:0.76rem; line-height:1.35; text-align:center;">
-          <div style="display:flex; justify-content:center; align-items:center; gap:4px; flex-wrap:wrap;">
+        <div style="font-size:0.76rem; line-height:1.35; text-align:center; white-space:nowrap;">
+          <div style="display:inline-flex; justify-content:center; align-items:center; gap:4px; flex-wrap:nowrap;">
             <span class="badge" style="font-size:0.68rem; font-weight:700; padding:1px 6px; color:#475569; background:#f1f5f9; border:1px solid #cbd5e1;">⚪ 검정기록 없음 (${cycleLabel})</span>
-            <button type="button" class="btn btn-outline btn-sm" style="padding:0 5px; font-size:0.68rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700;" onclick="event.stopPropagation(); window.equipmentManager.openCalibModal('${d.equipment_id}')" title="이 장비의 검정 이력 누적 대장 조회 및 새 검정 등록">
+            <button type="button" class="btn btn-outline btn-sm" style="padding:0 5px; font-size:0.68rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700; white-space:nowrap;" onclick="event.stopPropagation(); window.equipmentManager.openCalibModal('${d.equipment_id}')" title="이 장비의 검정 이력 누적 대장 조회 및 새 검정 등록">
               ➕ 등록
             </button>
           </div>
@@ -340,10 +340,10 @@ class EquipmentManager {
     const certText = d.calib_cert_no ? `<span style="font-size:0.66rem; color:#1e40af; font-weight:700;" title="${d.calib_cert_no}">[${d.calib_cert_no}]</span>` : "";
 
     return `
-      <div style="font-size:0.76rem; line-height:1.35; text-align:center;">
-        <div style="display:flex; justify-content:center; align-items:center; gap:4px; flex-wrap:wrap;">
+      <div style="font-size:0.76rem; line-height:1.35; text-align:center; white-space:nowrap;">
+        <div style="display:inline-flex; justify-content:center; align-items:center; gap:4px; flex-wrap:nowrap;">
           ${statusBadge} ${certText}
-          <button type="button" class="btn btn-outline btn-sm" style="padding:0 5px; font-size:0.68rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700;" onclick="event.stopPropagation(); window.equipmentManager.openCalibModal('${d.equipment_id}')" title="이 장비의 검정 이력 누적 대장 조회 및 새 검정 등록">
+          <button type="button" class="btn btn-outline btn-sm" style="padding:0 5px; font-size:0.68rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700; white-space:nowrap;" onclick="event.stopPropagation(); window.equipmentManager.openCalibModal('${d.equipment_id}')" title="이 장비의 검정 이력 누적 대장 조회 및 새 검정 등록">
             📋 이력
           </button>
         </div>
@@ -1072,11 +1072,33 @@ class EquipmentManager {
     }
   }
 
+  sortDevicesByCategory(devices = []) {
+    const priority = {
+      FLOWMETER: 1,
+      WATER_LEVEL: 2,
+      CONTROL: 3,
+      LIGHTNING: 4,
+      CCTV: 5,
+      SHELTER: 6,
+      MOUNT: 7,
+      UNDERWATER: 8,
+      ANCILLARY: 9
+    };
+    return [...(devices || [])].sort((a, b) => {
+      const pa = priority[a.category] || 10;
+      const pb = priority[b.category] || 10;
+      if (pa !== pb) return pa - pb;
+      return (a.id || 0) - (b.id || 0);
+    });
+  }
+
   renderStationDetailPanel(data) {
     const detailPanel = document.getElementById("eq-station-detail-panel");
     if (!detailPanel || !data) return;
 
-    const { station, operatingDevices, otherDevices, works, repairs } = data;
+    const { station, works, repairs } = data;
+    const operatingDevices = this.sortDevicesByCategory(data.operatingDevices || []);
+    const otherDevices = this.sortDevicesByCategory(data.otherDevices || []);
 
     const mobileNameEl = document.getElementById("eq-mobile-selected-name");
     if (mobileNameEl && station) {
@@ -1108,9 +1130,9 @@ class EquipmentManager {
             <tr>
               <td style="text-align:center;"><b>${idx + 1}</b></td>
               <td style="text-align:center;">${catBadge}</td>
-              <td>
+              <td style="white-space:normal; word-break:keep-all; min-width:150px; line-height:1.35;">
                 <b style="color:#0f172a;">${d.model_name || "-"}</b>
-                <div style="font-size:0.75rem; color:#64748b;">ID: <code>${d.equipment_id}</code></div>
+                <div style="font-size:0.75rem; color:#64748b; white-space:nowrap;">ID: <code>${d.equipment_id}</code></div>
               </td>
               <td>
                 <code style="font-weight:700; color:#1e40af; background:#eff6ff; padding:2px 6px; border-radius:4px;">${d.serial_no || "-"}</code>
@@ -1119,24 +1141,13 @@ class EquipmentManager {
               <td>${this.renderLifespanCell(d)}</td>
               <td>${this.renderCalibCell(d)}</td>
               <td style="text-align:center;"><span class="badge badge-green">● 운영중</span></td>
-              <td style="text-align:center;">
-                <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
-                  <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem; color:#1e40af; border-color:#bfdbfe;" onclick="window.equipmentManager.openEditDeviceModal('${d.equipment_id}')" title="모델명, S/N, 내용연수, 검정일, 상태 등 상세 수정">
+              <td style="text-align:center; white-space:nowrap;">
+                <div style="display:inline-flex; gap:5px; justify-content:center; flex-wrap:nowrap;">
+                  <button class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.73rem; color:#1e40af; border-color:#bfdbfe; font-weight:700; background:#f8fafc; white-space:nowrap;" onclick="window.equipmentManager.openEditDeviceModal('${d.equipment_id}')" title="상세 제원·상태·보관처 수정 및 검정·수리 바로가기">
                     ✏️ 수정
                   </button>
-                  ${(d.category === 'FLOWMETER' || d.category === 'WATER_LEVEL') ? `
-                  <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700;" onclick="window.equipmentManager.openCalibModal('${d.equipment_id}')" title="검정 이력 대장 및 새 검정 등록">
-                    🎯 검정
-                  </button>
-                  ` : ''}
-                  <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="window.equipmentManager.openStatusModal('${d.equipment_id}', '${d.status}', '${safeLoc}', ${d.station_id || 'null'})" title="상태/보관위치 변경">
-                    🔄 상태
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="window.equipmentManager.openWorkModal(${station.id}, '${d.equipment_id}')" title="이 장비에 대한 조치 등록">
+                  <button class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.73rem; color:#0f172a; border-color:#cbd5e1; font-weight:700; white-space:nowrap;" onclick="window.equipmentManager.openWorkModal(${station.id}, '${d.equipment_id}')" title="이 장비에 대한 현장 조치·교체 등록">
                     🛠️ 조치
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="window.equipmentManager.openRepairModal('${d.equipment_id}')" title="수리 접수/단계변경">
-                    🚨 수리
                   </button>
                 </div>
               </td>
@@ -1160,32 +1171,24 @@ class EquipmentManager {
             <tr>
               <td style="text-align:center;"><b>${idx + 1}</b></td>
               <td style="text-align:center;"><span class="badge badge-gray">${d.category_name}</span></td>
-              <td>
+              <td style="white-space:normal; word-break:keep-all; min-width:150px; line-height:1.35;">
                 <b style="color:#0f172a;">${d.model_name || "-"}</b>
-                <div style="font-size:0.73rem; color:#64748b;">ID: <code>${d.equipment_id}</code> ${d.asset_no ? `| 자산: ${d.asset_no}` : ""}</div>
+                <div style="font-size:0.73rem; color:#64748b; white-space:nowrap;">ID: <code>${d.equipment_id}</code> ${d.asset_no ? `| 자산: ${d.asset_no}` : ""}</div>
               </td>
               <td><code style="font-weight:700; color:#1e40af; background:#f8fafc; padding:2px 6px; border-radius:4px;">${d.serial_no || "-"}</code></td>
               <td>${this.renderLifespanCell(d)}</td>
               <td>${this.renderCalibCell(d)}</td>
               <td style="text-align:center;">${stBadge}</td>
-              <td>
+              <td style="white-space:normal; word-break:keep-all; min-width:120px; line-height:1.35;">
                 <span style="font-size:0.8rem; color:#475569; font-weight:600;">${d.location || "-"}</span>
-                ${d.memo ? `<div style="font-size:0.72rem; color:#64748b;">${d.memo}</div>` : ""}
+                ${d.memo ? `<div style="font-size:0.72rem; color:#64748b; margin-top:2px;">${d.memo}</div>` : ""}
               </td>
-              <td style="text-align:center;">
-                <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
-                  <button class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.72rem; color:#1e40af; border-color:#bfdbfe; font-weight:700;" onclick="window.equipmentManager.openEditDeviceModal('${d.equipment_id}')" title="예비품/보관품/수리품 제원·내용연수·검정일·상태 직접 수정">
+              <td style="text-align:center; white-space:nowrap;">
+                <div style="display:inline-flex; gap:5px; justify-content:center; flex-wrap:nowrap;">
+                  <button class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.73rem; color:#1e40af; border-color:#bfdbfe; font-weight:700; background:#f8fafc; white-space:nowrap;" onclick="window.equipmentManager.openEditDeviceModal('${d.equipment_id}')" title="예비품/보관품/수리품 제원·상태·보관처·검정 통합 수정">
                     ✏️ 수정
                   </button>
-                  ${(d.category === 'FLOWMETER' || d.category === 'WATER_LEVEL') ? `
-                  <button class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.72rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700;" onclick="window.equipmentManager.openCalibModal('${d.equipment_id}')" title="검정 이력 대장 및 새 검정 등록">
-                    🎯 검정
-                  </button>
-                  ` : ''}
-                  <button class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.72rem;" onclick="window.equipmentManager.openStatusModal('${d.equipment_id}', '${d.status}', '${safeLoc}', ${d.station_id || 'null'})" title="운영중 전환 또는 상태·보관위치 변경">
-                    🔄 상태
-                  </button>
-                  <button class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.72rem;" onclick="window.equipmentManager.openRepairModal('${d.equipment_id}')" title="수리 접수 또는 진행단계 변경">
+                  <button class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.73rem; color:#b91c1c; border-color:#fecaca; font-weight:700; white-space:nowrap;" onclick="window.equipmentManager.openRepairModal('${d.equipment_id}')" title="수리 접수 또는 진행단계 변경">
                     🚨 수리
                   </button>
                 </div>
@@ -1361,7 +1364,7 @@ class EquipmentManager {
                   <th>취득 / 내용연수 (만료)</th>
                   <th>검정일 / 만료일 (주기)</th>
                   <th style="width:80px; text-align:center;">상태</th>
-                  <th style="width:185px; text-align:center;">작업 관리</th>
+                  <th style="min-width:130px; text-align:center;">작업 관리</th>
                 </tr>
               </thead>
               <tbody>
@@ -1397,7 +1400,7 @@ class EquipmentManager {
                   <th>검정일 / 만료일 (주기)</th>
                   <th style="width:85px; text-align:center;">상태</th>
                   <th>보관처 / 위치</th>
-                  <th style="width:170px; text-align:center;">작업 관리</th>
+                  <th style="min-width:130px; text-align:center;">작업 관리</th>
                 </tr>
               </thead>
               <tbody>
@@ -1522,14 +1525,14 @@ class EquipmentManager {
           // Model & Specification Info Display
           const assetDisplay = (d.asset_no || d.asset_no_temp) ? `<span style="color:#475569; font-size:0.73rem;">· 자산: <b style="color:#334155;">${d.asset_no || d.asset_no_temp}</b></span>` : "";
           const modelCellHtml = `
-            <div>
+            <div style="white-space:normal; word-break:keep-all; min-width:190px; line-height:1.35;">
               <div style="font-size:0.88rem; font-weight:700; color:#0f172a; letter-spacing:-0.2px;">
                 ${d.model_name || "-"}
               </div>
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:3px; font-size:0.75rem;">
-                <span style="color:#475569;">S/N: <code style="font-weight:700; color:#1e40af; background:#f8fafc; padding:1px 5px; border-radius:3px; border:1px solid #e2e8f0;">${d.serial_no || "-"}</code></span>
+                <span style="color:#475569; white-space:nowrap;">S/N: <code style="font-weight:700; color:#1e40af; background:#f8fafc; padding:1px 5px; border-radius:3px; border:1px solid #e2e8f0;">${d.serial_no || "-"}</code></span>
                 ${assetDisplay}
-                <span style="color:#94a3b8; font-size:0.7rem;">(${d.equipment_id})</span>
+                <span style="color:#94a3b8; font-size:0.7rem; white-space:nowrap;">(${d.equipment_id})</span>
               </div>
             </div>
           `;
@@ -1547,17 +1550,17 @@ class EquipmentManager {
               <td style="text-align:center;">${stBadge}</td>
               <td style="text-align:center;">${this.renderLifespanCell(d)}</td>
               <td style="text-align:center;">${this.renderCalibCell(d)}</td>
-              <td style="text-align:center;" onclick="event.stopPropagation();">
-                <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#1e40af; border-color:#bfdbfe; font-weight:700; background:#f8fafc;" onclick="window.equipmentManager.openEditDeviceModal('${d.equipment_id}')" title="장비 정보/내용연수/검정일/상태/배치지점 통합 수정">
+              <td style="text-align:center; white-space:nowrap;" onclick="event.stopPropagation();">
+                <div style="display:inline-flex; gap:4px; justify-content:center; flex-wrap:nowrap;">
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#1e40af; border-color:#bfdbfe; font-weight:700; background:#f8fafc; white-space:nowrap;" onclick="window.equipmentManager.openEditDeviceModal('${d.equipment_id}')" title="장비 정보/내용연수/검정일/상태/배치지점 통합 수정">
                     ✏️ 수정
                   </button>
                   ${(d.category === 'FLOWMETER' || d.category === 'WATER_LEVEL') ? `
-                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700;" onclick="window.equipmentManager.openCalibModal('${d.equipment_id}')" title="검정 이력 대장 및 새 검정 등록">
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#d97706; border-color:#fde68a; background:#fffbeb; font-weight:700; white-space:nowrap;" onclick="window.equipmentManager.openCalibModal('${d.equipment_id}')" title="검정 이력 대장 및 새 검정 등록">
                     🎯 검정
                   </button>
                   ` : ''}
-                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#475569; border-color:#cbd5e1; background:#ffffff; font-weight:600;" onclick="window.equipmentManager.openStatusModal('${d.equipment_id}', '${d.status}', '${safeLoc}', ${d.station_id || 'null'})" title="상태 및 보관처 빠른 변경">
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#475569; border-color:#cbd5e1; background:#ffffff; font-weight:600; white-space:nowrap;" onclick="window.equipmentManager.openStatusModal('${d.equipment_id}', '${d.status}', '${safeLoc}', ${d.station_id || 'null'})" title="상태 및 보관처 빠른 변경">
                     🔄 상태
                   </button>
                 </div>
@@ -2017,20 +2020,20 @@ class EquipmentManager {
                 </td>
                 <td style="text-align:center;"><span class="badge badge-gray">${a.work_type || "-"}</span></td>
                 <td style="text-align:center;"><span class="badge ${badgeClass}" style="font-weight:700;">${a.action_name}</span></td>
-                <td>${replaceInfo}</td>
+                <td style="white-space:normal; word-break:keep-all; min-width:190px; line-height:1.4;">${replaceInfo}</td>
                 <td style="text-align:center;">${paramInfo}</td>
-                <td style="text-align:center;">${a.workers || "-"}</td>
-                <td>
-                  <div style="font-size:0.82rem; color:#334155; line-height:1.4; max-width:320px;">
+                <td style="text-align:center; white-space:nowrap;">${a.workers || "-"}</td>
+                <td style="white-space:normal; word-break:keep-all;">
+                  <div style="font-size:0.82rem; color:#334155; line-height:1.45; min-width:220px; max-width:360px;">
                     ${a.detail_text || a.summary || "-"}
                   </div>
                 </td>
-                <td style="text-align:center;" onclick="event.stopPropagation();">
-                  <div style="display:flex; gap:4px; justify-content:center;">
-                    <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.72rem; color:#1e40af; border-color:#bfdbfe; font-weight:700;" onclick="window.equipmentManager.openEditWorkModal(${a.work_id}, ${a.id})" title="이 점검·조치 내역 수정">
+                <td style="text-align:center; white-space:nowrap;" onclick="event.stopPropagation();">
+                  <div style="display:inline-flex; gap:4px; justify-content:center; flex-wrap:nowrap;">
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.72rem; color:#1e40af; border-color:#bfdbfe; font-weight:700; white-space:nowrap;" onclick="window.equipmentManager.openEditWorkModal(${a.work_id}, ${a.id})" title="이 점검·조치 내역 수정">
                       ✏️ 수정
                     </button>
-                    <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem; color:#dc2626; border-color:#fecaca;" onclick="window.equipmentManager.deleteAction(${a.id}, ${a.work_id})" title="이 조치 항목 삭제">
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem; color:#dc2626; border-color:#fecaca; white-space:nowrap;" onclick="window.equipmentManager.deleteAction(${a.id}, ${a.work_id})" title="이 조치 항목 삭제">
                       🗑️
                     </button>
                   </div>
@@ -3088,7 +3091,7 @@ class EquipmentManager {
 
           <div class="form-group" style="width:100%; min-width:0;">
             <label class="form-label" style="font-size:0.78rem; font-weight:700;">상세 조치 내역 (자유 서술) *</label>
-            <textarea class="form-input eq-act-row-detail" rows="3" placeholder="현장 점검 및 조치 상세 내용을 입력하세요..." required style="width:100%; box-sizing:border-box; resize:none; min-height:78px; font-size:0.86rem; line-height:1.5;">${a.detail_text || ""}</textarea>
+            <textarea class="form-input eq-act-row-detail" rows="3" placeholder="현장 점검 및 조치 상세 내용을 입력하세요..." required style="width:100%; box-sizing:border-box; resize:vertical; min-height:86px; font-size:0.86rem; line-height:1.5;">${a.detail_text || ""}</textarea>
           </div>
         </div>
       `;
@@ -3853,7 +3856,7 @@ class EquipmentManager {
                 <td>${item.agency || "-"}</td>
                 <td><code>${item.cert_no || "-"}</code></td>
                 <td style="text-align:center;">${resBadge}</td>
-                <td style="font-size:0.75rem; color:#475569;">
+                <td style="font-size:0.75rem; color:#475569; white-space:normal; word-break:keep-all; min-width:180px; line-height:1.4;">
                   ${item.calib_cost ? `<span style="color:#0f766e; font-weight:700;">₩${Number(item.calib_cost).toLocaleString()}</span> · ` : ""}${item.memo || "-"}
                 </td>
                 <td style="text-align:center;">

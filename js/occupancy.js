@@ -36,8 +36,7 @@ class OccupancyManager {
     this.selectedStationHistory = [];
     this.stationHistPermitFilter = "ALL";
     this.historySortDir = "desc"; // 'desc' (최신순) | 'asc' (과거순)
-    this.inlineHistAddOpen = false;
-    this.inlineHistEditId = null;
+    this.historyFormContext = null;
 
     this.currentHistoryContext = null; // { stationCode, stationName, permitTypeFilter }
   }
@@ -121,6 +120,7 @@ class OccupancyManager {
       this.permits = listData.permits || [];
 
       this.populateApplicantFilter();
+      this.populateAgencyDatalist();
       this.renderKPIs();
       this.renderExpiryChart();
       this.renderSummaryTables();
@@ -152,6 +152,421 @@ class OccupancyManager {
     } else if (subTab === "ledger") {
       this.renderActiveList();
     }
+  }
+
+  populateAgencyDatalist() {
+    const dl = document.getElementById("occ-hist-agency-list");
+    if (!dl) return;
+    const set = new Set();
+    for (const p of this.permits || []) {
+      const ag = String(p.permit_agency || "").trim();
+      if (ag && ag !== "-") set.add(ag);
+    }
+    const sorted = Array.from(set).sort((a, b) => a.localeCompare(b, "ko"));
+    dl.innerHTML = sorted.map((ag) => `<option value="${this.esc(ag)}"></option>`).join("");
+  }
+
+  _getHistoryFormPresets() {
+    return {
+      historyTypeGroups: [
+        {
+          label: "기본 · 신규 · 연장 · 변경",
+          options: [
+            "기본허가(허가증)",
+            "기본허가(허가증(승계))",
+            "기본허가(허가증(연장))",
+            "기본허가(허가증(변경))",
+            "기본허가(공문(승계수리/알림))",
+            "기본허가(공문(허가알림/통보))",
+            "기본허가(준공인가/확인)"
+          ]
+        },
+        {
+          label: "권리의무승계",
+          options: [
+            "권리의무승계(허가증(승계))",
+            "권리의무승계(공문(승계수리/알림))",
+            "권리의무승계(공문(협의/회신))"
+          ]
+        },
+        {
+          label: "과거 · 변경전 · 종료 · 협의",
+          options: [
+            "과거/변경전(허가증)",
+            "과거/변경전(허가증(승계))",
+            "과거/변경전(허가증(연장))",
+            "과거/변경전(준공인가/확인)",
+            "과거허가(대장)",
+            "변경전번호(KIHS대장)",
+            "변경/승격",
+            "인수/협약",
+            "협의/비대상",
+            "일시점용 종료(공사완료)",
+            "종료/철거"
+          ]
+        }
+      ],
+      holderOptions: [
+        { value: "한국수자원조사기술원", label: "한국수자원조사기술원" },
+        { value: "한강홍수통제소", label: "한강홍수통제소" },
+        { value: "낙동강홍수통제소", label: "낙동강홍수통제소" },
+        { value: "금강홍수통제소", label: "금강홍수통제소" },
+        { value: "영산강홍수통제소", label: "영산강홍수통제소" },
+        { value: "-", label: "미기재(-)" }
+      ],
+      contentPresets: [
+        "자동유량측정시설 설치",
+        "유량측정을 위한 계측장비 설치",
+        "센서지지대 및 케이블 배관 설치",
+        "자동유량측정시설 관리체계 일원화에 따른 승계",
+        "협의(점용대상 아님)",
+        "유량측정장비 보관용 컨테이너 설치",
+        "원상복구 및 점용종료"
+      ]
+    };
+  }
+
+  _parseHistoryForForm(item, defaultPermitType = "하천점용") {
+    const todayKst = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    const presets = this._getHistoryFormPresets();
+    const allHtypes = presets.historyTypeGroups.flatMap((g) => g.options);
+
+    const permitType = item?.permit_type === "도로점용"
+      ? "도로점용"
+      : (item?.permit_type === "하천점용" ? "하천점용" : (defaultPermitType === "도로점용" ? "도로점용" : "하천점용"));
+
+    // Issue date
+    let dateMode = "exact", dateExact = todayKst, dateText = "";
+    if (item) {
+      const rawDate = String(item.issue_date || item.base_year || "").trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+        dateMode = "exact"; dateExact = rawDate;
+      } else if (!rawDate || rawDate === "-") {
+        dateMode = "none"; dateExact = "";
+      } else {
+        dateMode = "text"; dateExact = ""; dateText = rawDate;
+      }
+    }
+
+    // History type
+    const rawHtype = String(item?.history_type || "").trim();
+    let htypeSelect = "기본허가(허가증)", htypeCustom = "";
+    if (item) {
+      if (allHtypes.includes(rawHtype)) {
+        htypeSelect = rawHtype;
+      } else {
+        htypeSelect = "__CUSTOM__";
+        htypeCustom = rawHtype;
+      }
+    }
+
+    // Branch
+    const rawBranch = String(item?.permit_branch || "기본").trim() || "기본";
+    const branchSelect = rawBranch === "기본" ? "기본" : "__CUSTOM__";
+    const branchCustom = rawBranch === "기본" ? "" : rawBranch;
+
+    // Holder
+    const rawHolder = item ? (String(item.holder_name || "-").trim() || "-") : "한국수자원조사기술원";
+    const hasHolder = presets.holderOptions.some((o) => o.value === rawHolder);
+    const holderSelect = hasHolder ? rawHolder : "__CUSTOM__";
+    const holderCustom = hasHolder ? "" : rawHolder;
+
+    // Period
+    let periodType = "RANGE", periodStart = todayKst, periodEnd = "", periodCustom = "";
+    if (item) {
+      const rawP = String(item.period_text || "").trim();
+      const mRange = rawP.match(/^(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})$/);
+      const mPerm = rawP.match(/^(\d{4}-\d{2}-\d{2})\s*~\s*영구$/);
+      const mEnd = rawP.match(/^~\s*(\d{4}-\d{2}-\d{2})$/);
+      if (!rawP || rawP === "-") {
+        periodType = "NONE"; periodStart = ""; periodEnd = "";
+      } else if (mRange) {
+        periodType = "RANGE"; periodStart = mRange[1]; periodEnd = mRange[2];
+      } else if (mPerm) {
+        periodType = "PERMANENT"; periodStart = mPerm[1]; periodEnd = "";
+      } else if (mEnd) {
+        periodType = "END_ONLY"; periodStart = ""; periodEnd = mEnd[1];
+      } else {
+        periodType = "CUSTOM"; periodStart = ""; periodEnd = ""; periodCustom = rawP;
+      }
+    }
+
+    // Area
+    let areaUnit = "sqm", areaNum = "", areaTempNum = "", areaCustom = "";
+    if (item) {
+      const rawA = String(item.area_text || "").trim();
+      const mDual = rawA.match(/^영구\s*([\d.,]+)\s*㎡\s*\/\s*일시\s*([\d.,]+)\s*㎡$/);
+      const mSqm = rawA.match(/^(\d+(?:\.\d+)?)\s*㎡$/);
+      const mLen = rawA.match(/^L\s*=?\s*(\d+(?:\.\d+)?)\s*m$/i);
+      if (!rawA || rawA === "-") {
+        areaUnit = "NONE";
+      } else if (mDual) {
+        areaUnit = "dual";
+        areaNum = mDual[1].replace(/,/g, "");
+        areaTempNum = mDual[2].replace(/,/g, "");
+      } else if (mSqm) {
+        areaUnit = "sqm"; areaNum = mSqm[1];
+      } else if (mLen) {
+        areaUnit = "m"; areaNum = mLen[1];
+      } else {
+        areaUnit = "CUSTOM"; areaCustom = rawA;
+      }
+    }
+
+    const rawContent = String(item?.content || "").trim();
+    const contentPreset = presets.contentPresets.includes(rawContent) ? rawContent : "";
+
+    return {
+      permitType,
+      dateMode, dateExact, dateText,
+      htypeSelect, htypeCustom,
+      branchSelect, branchCustom,
+      permitNo: item?.permit_no && item.permit_no !== "-" ? item.permit_no : "",
+      permitAgency: item?.permit_agency && item.permit_agency !== "-" ? item.permit_agency : "",
+      holderSelect, holderCustom,
+      periodType, periodStart, periodEnd, periodCustom,
+      areaUnit, areaNum, areaTempNum, areaCustom,
+      contentPreset, content: rawContent,
+      notePath: String(item?.note_path || "").trim()
+    };
+  }
+
+  _buildStructuredHistoryFieldsHtml(prefix, item = null, defaultPermitType = "하천점용") {
+    const v = this._parseHistoryForForm(item, defaultPermitType);
+    const presets = this._getHistoryFormPresets();
+    const lbl = (txt) => `<label style="display:block; font-size:0.75rem; font-weight:700; color:#334155; margin-bottom:4px;">${txt}</label>`;
+    const ctrlStyle = "width:100%; min-height:38px; padding:7px 10px; font-size:0.85rem;";
+
+    const htypeOptsHtml = presets.historyTypeGroups.map((g) => `
+      <optgroup label="${this.esc(g.label)}">
+        ${g.options.map((opt) => `<option value="${this.esc(opt)}" ${v.htypeSelect === opt ? "selected" : ""}>${this.esc(opt)}</option>`).join("")}
+      </optgroup>
+    `).join("") + `<option value="__CUSTOM__" ${v.htypeSelect === "__CUSTOM__" ? "selected" : ""}>직접입력...</option>`;
+
+    const holderOptsHtml = presets.holderOptions.map((o) =>
+      `<option value="${this.esc(o.value)}" ${v.holderSelect === o.value ? "selected" : ""}>${this.esc(o.label)}</option>`
+    ).join("") + `<option value="__CUSTOM__" ${v.holderSelect === "__CUSTOM__" ? "selected" : ""}>직접입력...</option>`;
+
+    const contentPresetOptsHtml = `<option value="">표준 허가내용 빠른 선택...</option>` +
+      presets.contentPresets.map((c) => `<option value="${this.esc(c)}" ${v.contentPreset === c ? "selected" : ""}>${this.esc(c)}</option>`).join("");
+
+    return `
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px 14px;">
+        <div>
+          ${lbl("점용 구분")}
+          <select id="${prefix}-type" class="form-select" style="${ctrlStyle}">
+            <option value="하천점용" ${v.permitType === "하천점용" ? "selected" : ""}>하천점용</option>
+            <option value="도로점용" ${v.permitType === "도로점용" ? "selected" : ""}>도로점용</option>
+          </select>
+        </div>
+
+        <div>
+          ${lbl("이력 유형")}
+          <select id="${prefix}-htype" class="form-select" style="${ctrlStyle}" onchange="window.occupancyManager.onHistFieldModeChange('${prefix}')">
+            ${htypeOptsHtml}
+          </select>
+          <input type="text" id="${prefix}-htype-custom" class="form-input" value="${this.esc(v.htypeCustom)}" placeholder="이력유형 직접입력" style="${ctrlStyle} margin-top:6px; display:${v.htypeSelect === "__CUSTOM__" ? "block" : "none"};">
+        </div>
+
+        <div>
+          ${lbl("허가 브랜치")}
+          <select id="${prefix}-branch" class="form-select" style="${ctrlStyle}" onchange="window.occupancyManager.onHistFieldModeChange('${prefix}')">
+            <option value="기본" ${v.branchSelect === "기본" ? "selected" : ""}>기본 (단일·주 허가)</option>
+            <option value="__CUSTOM__" ${v.branchSelect === "__CUSTOM__" ? "selected" : ""}>개별/분리 브랜치 (직접입력)</option>
+          </select>
+          <input type="text" id="${prefix}-branch-custom" class="form-input" value="${this.esc(v.branchCustom)}" placeholder="예: 제2024-222호(변경)" style="${ctrlStyle} margin-top:6px; display:${v.branchSelect === "__CUSTOM__" ? "block" : "none"};">
+        </div>
+
+        <div>
+          ${lbl("발급·기준일자")}
+          <div style="display:flex; gap:6px; align-items:center;">
+            <select id="${prefix}-date-mode" class="form-select" style="width:115px; flex-shrink:0; min-height:38px; padding:7px 8px; font-size:0.84rem;" onchange="window.occupancyManager.onHistFieldModeChange('${prefix}')">
+              <option value="exact" ${v.dateMode === "exact" ? "selected" : ""}>일자 선택</option>
+              <option value="text" ${v.dateMode === "text" ? "selected" : ""}>연·월 직접</option>
+              <option value="none" ${v.dateMode === "none" ? "selected" : ""}>미상 (-)</option>
+            </select>
+            <input type="date" id="${prefix}-date" class="form-input" value="${this.esc(v.dateExact)}" style="flex:1; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${v.dateMode === "exact" ? "block" : "none"};">
+            <input type="text" id="${prefix}-date-text" class="form-input" value="${this.esc(v.dateText)}" placeholder="예: 2024 또는 2024-05" style="flex:1; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${v.dateMode === "text" ? "block" : "none"};">
+          </div>
+        </div>
+
+        <div>
+          ${lbl("허가번호")}
+          <input type="text" id="${prefix}-pno" class="form-input" value="${this.esc(v.permitNo)}" placeholder="예: 제2026-10호 (없으면 비움)" style="${ctrlStyle}">
+        </div>
+
+        <div>
+          ${lbl("피허가자 (명의)")}
+          <select id="${prefix}-holder" class="form-select" style="${ctrlStyle}" onchange="window.occupancyManager.onHistFieldModeChange('${prefix}')">
+            ${holderOptsHtml}
+          </select>
+          <input type="text" id="${prefix}-holder-custom" class="form-input" value="${this.esc(v.holderCustom)}" placeholder="기관/명의 직접입력" style="${ctrlStyle} margin-top:6px; display:${v.holderSelect === "__CUSTOM__" ? "block" : "none"};">
+        </div>
+
+        <div style="grid-column: 1 / -1;">
+          ${lbl("점용기간")}
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select id="${prefix}-period-type" class="form-select" style="width:auto; min-width:190px; min-height:38px; padding:7px 10px; font-size:0.85rem;" onchange="window.occupancyManager.onHistFieldModeChange('${prefix}')">
+              <option value="RANGE" ${v.periodType === "RANGE" ? "selected" : ""}>기간 지정 (시작 ~ 만료)</option>
+              <option value="PERMANENT" ${v.periodType === "PERMANENT" ? "selected" : ""}>영구 점용 (시작 ~ 영구)</option>
+              <option value="END_ONLY" ${v.periodType === "END_ONLY" ? "selected" : ""}>만료일만 기재 (~ 만료)</option>
+              <option value="NONE" ${v.periodType === "NONE" ? "selected" : ""}>기간 없음 (-)</option>
+              <option value="CUSTOM" ${v.periodType === "CUSTOM" ? "selected" : ""}>직접입력 (텍스트)</option>
+            </select>
+            <input type="date" id="${prefix}-period-start" class="form-input" value="${this.esc(v.periodStart)}" style="width:auto; min-width:150px; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${["RANGE", "PERMANENT"].includes(v.periodType) ? "block" : "none"};">
+            <span id="${prefix}-period-tilde" style="font-weight:700; color:#64748b; display:${["RANGE", "PERMANENT", "END_ONLY"].includes(v.periodType) ? "inline" : "none"};">~</span>
+            <input type="date" id="${prefix}-period-end" class="form-input" value="${this.esc(v.periodEnd)}" style="width:auto; min-width:150px; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${["RANGE", "END_ONLY"].includes(v.periodType) ? "block" : "none"};">
+            <span id="${prefix}-period-perm-lbl" style="font-size:0.82rem; font-weight:700; color:#047857; background:#ecfdf5; border:1px solid #6ee7b7; padding:7px 12px; border-radius:6px; display:${v.periodType === "PERMANENT" ? "inline-block" : "none"};">영구</span>
+            <input type="text" id="${prefix}-period-custom" class="form-input" value="${this.esc(v.periodCustom)}" placeholder="예: 허가일로부터 ~ 영구" style="flex:1; min-width:220px; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${v.periodType === "CUSTOM" ? "block" : "none"};">
+          </div>
+        </div>
+
+        <div>
+          ${lbl("허가기관 (자동완성 지원)")}
+          <input type="text" id="${prefix}-agency" class="form-input" list="occ-hist-agency-list" value="${this.esc(v.permitAgency)}" placeholder="예: 한강유역환경청(하천계획과)" style="${ctrlStyle}">
+        </div>
+
+        <div>
+          ${lbl("점용면적 / 연장")}
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <select id="${prefix}-area-unit" class="form-select" style="width:145px; flex-shrink:0; min-height:38px; padding:7px 8px; font-size:0.84rem;" onchange="window.occupancyManager.onHistFieldModeChange('${prefix}')">
+              <option value="sqm" ${v.areaUnit === "sqm" ? "selected" : ""}>면적 (㎡)</option>
+              <option value="dual" ${v.areaUnit === "dual" ? "selected" : ""}>영구 + 일시 병행</option>
+              <option value="m" ${v.areaUnit === "m" ? "selected" : ""}>연장 (L=m)</option>
+              <option value="NONE" ${v.areaUnit === "NONE" ? "selected" : ""}>미기재 (-)</option>
+              <option value="CUSTOM" ${v.areaUnit === "CUSTOM" ? "selected" : ""}>직접입력</option>
+            </select>
+            <input type="number" step="0.001" id="${prefix}-area-num" class="form-input" value="${this.esc(v.areaNum)}" placeholder="${v.areaUnit === "dual" ? "영구(㎡)" : "숫자만 (예: 33.9)"}" style="flex:1; min-width:105px; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${["sqm", "dual", "m"].includes(v.areaUnit) ? "block" : "none"};">
+            <span id="${prefix}-area-dual-sep" style="font-size:0.78rem; font-weight:700; color:#475569; white-space:nowrap; display:${v.areaUnit === "dual" ? "inline" : "none"};">/ 일시</span>
+            <input type="number" step="0.001" id="${prefix}-area-temp-num" class="form-input" value="${this.esc(v.areaTempNum || "")}" placeholder="일시(㎡)" style="flex:1; min-width:105px; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${v.areaUnit === "dual" ? "block" : "none"};">
+            <input type="text" id="${prefix}-area-custom" class="form-input" value="${this.esc(v.areaCustom)}" placeholder="예: 1㎡, 16.3㎡" style="flex:1; min-height:38px; padding:7px 10px; font-size:0.85rem; display:${v.areaUnit === "CUSTOM" ? "block" : "none"};">
+          </div>
+        </div>
+
+        <div style="grid-column: 1 / -1;">
+          ${lbl("허가내용 (점용목적)")}
+          <select id="${prefix}-content-preset" class="form-select" style="${ctrlStyle} margin-bottom:6px;" onchange="window.occupancyManager.onHistContentPresetChange('${prefix}')">
+            ${contentPresetOptsHtml}
+          </select>
+          <textarea id="${prefix}-content" class="form-input" rows="3" placeholder="허가내용(점용목적)을 입력하거나 위 표준 문구를 선택하세요." style="width:100%; min-height:78px; padding:8px 10px; font-size:0.85rem; line-height:1.45; resize:vertical;">${this.esc(v.content)}</textarea>
+        </div>
+      </div>
+    `;
+  }
+
+  onHistFieldModeChange(prefix) {
+    const val = (suffix) => document.getElementById(`${prefix}-${suffix}`)?.value || "";
+    const show = (suffix, cond, disp = "block") => {
+      const el = document.getElementById(`${prefix}-${suffix}`);
+      if (el) el.style.display = cond ? disp : "none";
+    };
+
+    show("htype-custom", val("htype") === "__CUSTOM__");
+    show("branch-custom", val("branch") === "__CUSTOM__");
+    show("holder-custom", val("holder") === "__CUSTOM__");
+
+    const dm = val("date-mode");
+    show("date", dm === "exact");
+    show("date-text", dm === "text");
+
+    const pt = val("period-type");
+    show("period-start", pt === "RANGE" || pt === "PERMANENT");
+    show("period-tilde", pt === "RANGE" || pt === "PERMANENT" || pt === "END_ONLY", "inline");
+    show("period-end", pt === "RANGE" || pt === "END_ONLY");
+    show("period-perm-lbl", pt === "PERMANENT", "inline-block");
+    show("period-custom", pt === "CUSTOM");
+
+    const au = val("area-unit");
+    show("area-num", au === "sqm" || au === "dual" || au === "m");
+    show("area-dual-sep", au === "dual", "inline");
+    show("area-temp-num", au === "dual");
+    show("area-custom", au === "CUSTOM");
+    const numEl = document.getElementById(`${prefix}-area-num`);
+    if (numEl) numEl.placeholder = au === "dual" ? "영구(㎡)" : "숫자만 (예: 33.9)";
+  }
+
+  onHistContentPresetChange(prefix) {
+    const preset = document.getElementById(`${prefix}-content-preset`)?.value;
+    const input = document.getElementById(`${prefix}-content`);
+    if (preset && input) input.value = preset;
+  }
+
+  _collectStructuredHistoryPayload(prefix, stationCode, stationName) {
+    const g = (suffix) => String(document.getElementById(`${prefix}-${suffix}`)?.value || "").trim();
+
+    // Issue date
+    const dateMode = g("date-mode");
+    let issue_date = "-";
+    if (dateMode === "exact") {
+      issue_date = g("date");
+      if (!issue_date) { alert("발급·기준일자를 선택해 주세요."); return null; }
+    } else if (dateMode === "text") {
+      issue_date = g("date-text");
+      if (!issue_date) { alert("연도 또는 연·월을 입력해 주세요."); return null; }
+    }
+
+    // History type
+    let history_type = g("htype");
+    if (history_type === "__CUSTOM__") history_type = g("htype-custom");
+    if (!history_type) history_type = "변경·연장이력";
+
+    // Branch
+    let permit_branch = g("branch");
+    if (permit_branch === "__CUSTOM__") permit_branch = g("branch-custom");
+    if (!permit_branch) permit_branch = "기본";
+
+    // Holder
+    let holder_name = g("holder");
+    if (holder_name === "__CUSTOM__") holder_name = g("holder-custom");
+    if (!holder_name) holder_name = "-";
+
+    // Period
+    const pt = g("period-type");
+    const ps = g("period-start");
+    const pe = g("period-end");
+    let period_text = "-";
+    if (pt === "RANGE") {
+      if (ps && pe) period_text = `${ps} ~ ${pe}`;
+      else if (ps) period_text = `${ps} ~`;
+      else if (pe) period_text = `~ ${pe}`;
+    } else if (pt === "PERMANENT") {
+      period_text = ps ? `${ps} ~ 영구` : "허가일로부터 ~ 영구";
+    } else if (pt === "END_ONLY") {
+      period_text = pe ? `~ ${pe}` : "-";
+    } else if (pt === "CUSTOM") {
+      period_text = g("period-custom") || "-";
+    }
+
+    // Area
+    const au = g("area-unit");
+    const anum = g("area-num");
+    const atemp = g("area-temp-num");
+    let area_text = "-";
+    if (au === "sqm") area_text = anum ? `${anum}㎡` : "-";
+    else if (au === "dual") {
+      if (anum && atemp) area_text = `영구 ${anum}㎡ / 일시 ${atemp}㎡`;
+      else if (anum) area_text = `영구 ${anum}㎡`;
+      else if (atemp) area_text = `일시 ${atemp}㎡`;
+    }
+    else if (au === "m") area_text = anum ? `L=${anum}m` : "-";
+    else if (au === "CUSTOM") area_text = g("area-custom") || "-";
+
+    return {
+      permit_type: g("type") || "하천점용",
+      station_code: stationCode,
+      station_name: stationName,
+      permit_branch,
+      issue_date,
+      base_year: issue_date !== "-" ? issue_date.slice(0, 4) : "",
+      history_type,
+      permit_no: g("pno") || "-",
+      period_text,
+      permit_agency: g("agency") || "-",
+      holder_name,
+      area_text,
+      content: g("content"),
+      note_path: this.historyFormContext?.existingNotePath || ""
+    };
   }
 
   populateApplicantFilter() {
@@ -337,7 +752,7 @@ class OccupancyManager {
       list = list.filter((r) => (r.renewal_status || "해당없음") === f.renewalStatus);
     }
     if (f.hasRemarks) {
-      list = list.filter((r) => r.remarks && r.remarks.trim() !== "" && r.remarks.trim() !== "-");
+      list = list.filter((r) => this.hasUiRemarks(r));
     }
     if (f.search && f.search.trim()) {
       const q = f.search.trim().toLowerCase();
@@ -349,7 +764,7 @@ class OccupancyManager {
         String(r.permit_agency || "").toLowerCase().includes(q) ||
         String(r.applicant_agency || "").toLowerCase().includes(q) ||
         String(r.river_grade || "").toLowerCase().includes(q) ||
-        String(r.remarks || "").toLowerCase().includes(q) ||
+        String(this.getUiRemarks(r.remarks) || "").toLowerCase().includes(q) ||
         String(r.purpose || "").toLowerCase().includes(q)
       );
     }
@@ -574,31 +989,86 @@ class OccupancyManager {
       "변경신청중": "background:#ede9fe; color:#5b21b6;",
       "갱신완료": "background:#dcfce7; color:#166534;"
     };
-    return `<span style="display:inline-block; padding:2px 7px; border-radius:6px; font-size:0.72rem; font-weight:700; ${map[s] || "background:#f1f5f9;color:#475569;"}">${this.esc(s)}</span>`;
+    return `<span style="display:inline-block; padding:2px 7px; border-radius:6px; font-size:0.72rem; font-weight:700; white-space:nowrap; ${map[s] || "background:#f1f5f9;color:#475569;"}">${this.esc(s)}</span>`;
+  }
+
+  /**
+   * 시스템 UI 표시용 비고 정제
+   * - DB 원본 및 엑셀 다운로드에는 전체 비고(허가번호차이·기관/기간변경 검증이력 등)를 보존
+   * - 시스템 화면에서는 이미 검증·반영 완료된 단순 변천/차이 이력을 제외하고 명확한 특이사항만 표출
+   */
+  getUiRemarks(remarks) {
+    const raw = String(remarks || "").trim();
+    if (!raw || raw === "-") return "";
+
+    const hiddenTags = new Set([
+      "허가번호차이",
+      "허가번호변경",
+      "허가기관변경",
+      "기간변경",
+      "기간연장",
+      "면적변경",
+      "변경허가",
+      "점용변경",
+      "정식허가전환",
+      "공문대체"
+    ]);
+
+    const segments = raw.split(/\s+\/\s+(?=\[|과거\s+)/);
+    const kept = [];
+
+    for (const seg of segments) {
+      const s = seg.trim();
+      if (!s) continue;
+      if (/^과거\s+.*(종료이력|취득)/.test(s)) continue;
+
+      const tags = [];
+      const body = s.replace(/\[([^\]]+)\]/g, (_, t) => {
+        tags.push(t.trim());
+        return "";
+      }).trim();
+
+      if (tags.length > 0 && tags.every((t) => hiddenTags.has(t))) continue;
+
+      const keptTags = tags.filter((t) => !hiddenTags.has(t)).map((t) => `[${t}]`).join("");
+      const cleanBody = body
+        .replace(/\s*\((?:기존\s*시작일|당초\s*최초허가일)[^)]*\)/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+
+      const combined = [keptTags, cleanBody].filter(Boolean).join(" ").trim();
+      if (combined) kept.push(combined);
+    }
+
+    return kept.join(" / ");
+  }
+
+  hasUiRemarks(permit) {
+    return Boolean(this.getUiRemarks(permit?.remarks));
   }
 
   renderRemarksHtml(remarks, compact = false) {
-    const raw = String(remarks || "").trim();
-    if (!raw || raw === "-") return `<span style="color:#cbd5e1;">-</span>`;
+    const raw = this.getUiRemarks(remarks);
+    if (!raw) return `<span style="color:#cbd5e1;">-</span>`;
 
     // Extract [태그] badges
     const tags = [];
     const rest = raw.replace(/\[([^\]]+)\]/g, (_, t) => {
       tags.push(t);
       return "";
-    }).trim();
+    }).replace(/\s*\/\s*$/, "").replace(/^\s*\/\s*/, "").replace(/\s{2,}/g, " ").trim();
 
     const tagHtml = tags.map((t) => {
       let bg = "#e2e8f0", fg = "#334155";
-      if (t.includes("연장진행") || t.includes("일시점용")) { bg = "#fee2e2"; fg = "#b91c1c"; }
-      else if (t.includes("통합허가") || t.includes("점용변경")) { bg = "#e0e7ff"; fg = "#3730a3"; }
-      else if (t.includes("공문대체") || t.includes("공문기준")) { bg = "#fef3c7"; fg = "#92400e"; }
-      else if (t.includes("개선") || t.includes("보수") || t.includes("이관비대상")) { bg = "#f1f5f9"; fg = "#475569"; }
-      return `<span style="display:inline-block; padding:1px 6px; margin:1px 3px 1px 0; border-radius:4px; font-size:0.7rem; font-weight:700; background:${bg}; color:${fg};">[${this.esc(t)}]</span>`;
+      if (t.includes("연장진행") || t.includes("일시점용") || t.includes("확인필요") || t.includes("미실시")) { bg = "#fee2e2"; fg = "#b91c1c"; }
+      else if (t.includes("통합허가")) { bg = "#e0e7ff"; fg = "#3730a3"; }
+      else if (t.includes("특수조건") || t.includes("공유재산") || t.includes("군사지역") || t.includes("면적미기재") || t.includes("교량명")) { bg = "#fef3c7"; fg = "#92400e"; }
+      else if (t.includes("개선") || t.includes("보수") || t.includes("이관비대상") || t.includes("협의처리")) { bg = "#f1f5f9"; fg = "#475569"; }
+      return `<span style="display:inline-block; padding:1px 6px; margin:1px 3px 1px 0; border-radius:4px; font-size:0.7rem; font-weight:700; white-space:nowrap; background:${bg}; color:${fg};">[${this.esc(t)}]</span>`;
     }).join("");
 
     const textHtml = rest
-      ? `<div style="font-size:0.75rem; color:#334155; margin-top:2px; line-height:1.35; ${compact ? "max-width:260px; white-space:normal; word-break:keep-all;" : ""}">${this.esc(rest)}</div>`
+      ? `<div style="font-size:0.75rem; color:#334155; margin-top:3px; line-height:1.45; word-break:keep-all; ${compact ? "max-width:280px; white-space:normal;" : ""}">${this.esc(rest)}</div>`
       : "";
 
     return `<div>${tagHtml}${textHtml}</div>`;
@@ -657,7 +1127,7 @@ class OccupancyManager {
       g.permits.push(p);
       if (p.permit_type === "하천점용") g.riverPermits.push(p);
       else g.roadPermits.push(p);
-      if (p.remarks && p.remarks.trim() !== "" && p.remarks.trim() !== "-") g.hasRemarks = true;
+      if (this.hasUiRemarks(p)) g.hasRemarks = true;
       if ((p.stationHistoryTotal || 0) > g.stationHistoryTotal) g.stationHistoryTotal = p.stationHistoryTotal;
     }
     return groups;
@@ -684,8 +1154,6 @@ class OccupancyManager {
 
     if (!this.selectedStationCode || !groups.some((g) => g.station_code === this.selectedStationCode)) {
       this.selectedStationCode = groups[0].station_code;
-      this.inlineHistAddOpen = false;
-      this.inlineHistEditId = null;
     }
 
     listContainer.innerHTML = groups.map((g) => {
@@ -708,15 +1176,15 @@ class OccupancyManager {
              style="cursor:pointer; padding:9px 11px; margin-bottom:5px; border-radius:8px; border:1px solid ${selected ? "#2563eb" : "#e2e8f0"}; background:${selected ? "#eff6ff" : "#ffffff"}; box-shadow:${selected ? "0 0 0 2px rgba(37,99,235,0.12)" : "none"}; transition:all 0.12s;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
             <div style="display:flex; align-items:center; gap:5px; min-width:0;">
-              <span style="font-size:0.7rem; font-weight:700; color:#475569; background:#f1f5f9; padding:1px 5px; border-radius:4px;">${this.esc(g.region)}</span>
+              <span style="font-size:0.7rem; font-weight:700; color:#475569; background:#f1f5f9; padding:1px 5px; border-radius:4px; white-space:nowrap; flex-shrink:0;">${this.esc(g.region)}</span>
               <span style="font-weight:800; color:${selected ? "#1e3a8a" : "#0f172a"}; font-size:0.84rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this.esc(g.station_name)}</span>
               ${g.hasRemarks ? `<span title="특이사항(비고) 있음" style="font-size:0.72rem;">📌</span>` : ""}
             </div>
             ${urgentPermit ? this.renderDDayBadge(urgentPermit) : ""}
           </div>
-          <div style="font-size:0.71rem; color:#64748b; margin-bottom:5px; display:flex; justify-content:space-between;">
-            <span>${this.esc(g.station_code)} · ${this.esc(g.river_grade)}</span>
-            <span style="color:#475569; font-weight:700;">이력 ${g.stationHistoryTotal}건</span>
+          <div style="font-size:0.71rem; color:#64748b; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this.esc(g.station_code)} · ${this.esc(g.river_grade)}</span>
+            <span style="color:#475569; font-weight:700; white-space:nowrap; flex-shrink:0;">이력 ${g.stationHistoryTotal}건</span>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
             ${renderMiniChip("하천", g.riverPermits, true)}
@@ -731,8 +1199,6 @@ class OccupancyManager {
 
   async selectLedgerStation(stationCode) {
     this.selectedStationCode = String(stationCode || "").trim();
-    this.inlineHistAddOpen = false;
-    this.inlineHistEditId = null;
     this.stationHistPermitFilter = "ALL";
     this.renderStationSplitView();
   }
@@ -769,35 +1235,35 @@ class OccupancyManager {
 
     const currentCardsHtml = stationPermits.map((p) => {
       const isRiver = p.permit_type === "하천점용";
-      const hasRemarks = p.remarks && p.remarks.trim() !== "" && p.remarks.trim() !== "-";
+      const hasRemarks = this.hasUiRemarks(p);
       const accentColor = isRiver ? "#2563eb" : "#d97706";
       const bgTint = isRiver ? "#f8fbff" : "#fffdf7";
       return `
         <div style="border:1.5px solid ${accentColor}; border-left:5px solid ${accentColor}; background:${bgTint}; border-radius:10px; padding:11px 14px; margin-bottom:9px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <span style="background:${isRiver ? "#1d4ed8" : "#b45309"}; color:#ffffff; padding:2px 7px; border-radius:5px; font-size:0.7rem; font-weight:800;">★ 최신 현행</span>
-              <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-weight:700;">${this.esc(p.permit_type)}</span>
-              ${p.occupancy_kind === "일시점용(연장불필요)" ? `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:2px 7px; border-radius:999px; font-size:0.7rem; font-weight:800;">일시점용·연장불필요</span>` : ""}
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1; min-width:0;">
+              <span style="background:${isRiver ? "#1d4ed8" : "#b45309"}; color:#ffffff; padding:2px 7px; border-radius:5px; font-size:0.7rem; font-weight:800; white-space:nowrap;">★ 최신 현행</span>
+              <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-weight:700; white-space:nowrap;">${this.esc(p.permit_type)}</span>
+              ${p.occupancy_kind === "일시점용(연장불필요)" ? `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:2px 7px; border-radius:999px; font-size:0.7rem; font-weight:800; white-space:nowrap;">일시점용·연장불필요</span>` : ""}
               ${this.renderDDayBadge(p)}
               ${this.renderRenewalBadge(p.renewal_status)}
-              <b style="color:#0f172a; font-size:0.9rem;">${this.esc(p.permit_no || "-")}</b>
-              ${p.prev_permit_no && p.prev_permit_no !== "-" ? `<span style="font-size:0.73rem; color:#64748b; background:#f1f5f9; padding:1px 6px; border-radius:4px;">직전허가: ${this.esc(p.prev_permit_no)}</span>` : ""}
+              <b style="color:#0f172a; font-size:0.9rem; word-break:keep-all;">${this.esc(p.permit_no || "-")}</b>
+              ${p.prev_permit_no && p.prev_permit_no !== "-" ? `<span style="font-size:0.73rem; color:#64748b; background:#f1f5f9; padding:1px 6px; border-radius:4px; word-break:keep-all;">직전허가: ${this.esc(p.prev_permit_no)}</span>` : ""}
             </div>
-            <div style="display:flex; gap:5px; flex-wrap:wrap;">
-              ${p.occupancy_kind === "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦 종료·이력이관</button>` : ""}
-              <button type="button" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:3px 8px;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄 연장/변경</button>
-              <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
-              ${p.expiry_type === "DATE" && p.expiry_date && p.occupancy_kind !== "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; color:#047857; border-color:#a7f3d0; background:#ecfdf5;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})">📅 일정등록</button>` : ""}
+            <div style="display:flex; gap:5px; flex-wrap:wrap; flex-shrink:0;">
+              ${p.occupancy_kind === "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff; white-space:nowrap;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦 종료·이력이관</button>` : ""}
+              <button type="button" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:3px 8px; white-space:nowrap;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄 연장/변경</button>
+              <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; white-space:nowrap;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
+              ${p.expiry_type === "DATE" && p.expiry_date && p.occupancy_kind !== "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; color:#047857; border-color:#a7f3d0; background:#ecfdf5; white-space:nowrap;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})">📅 일정등록</button>` : ""}
             </div>
           </div>
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:4px 14px; font-size:0.79rem; color:#334155;">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap:5px 16px; font-size:0.79rem; color:#334155; word-break:keep-all; line-height:1.45;">
             <div><span style="color:#64748b;">허가기관:</span> <b>${this.esc(p.permit_agency || "-")}</b></div>
             <div><span style="color:#64748b;">신청기관(명의):</span> <b style="color:#1e3a8a;">${this.esc(p.applicant_agency || "-")}</b></div>
-            <div><span style="color:#64748b;">점용기간:</span> <b>${this.esc(p.period_text || "-")}</b></div>
-            <div><span style="color:#64748b;">점용면적:</span> <b>${p.area_sqm !== null && p.area_sqm !== undefined && p.area_sqm !== "" ? `${p.area_sqm}㎡` : "-"}</b></div>
+            <div><span style="color:#64748b;">점용기간:</span> <b style="white-space:nowrap;">${this.esc(p.period_text || "-")}</b></div>
+            <div><span style="color:#64748b;">점용면적:</span> <b style="white-space:nowrap;">${p.area_sqm !== null && p.area_sqm !== undefined && p.area_sqm !== "" ? `${p.area_sqm}㎡` : "-"}</b></div>
             <div><span style="color:#64748b;">점용년도:</span> ${this.esc(p.occupancy_year || "-")}년 (설치 ${this.esc(p.install_year || "-")}년)</div>
-            <div><span style="color:#64748b;">점용내용:</span> ${this.esc(p.purpose || "-")}</div>
+            <div style="grid-column: 1 / -1;"><span style="color:#64748b;">점용내용:</span> ${this.esc(p.purpose || "-")}</div>
           </div>
           ${hasRemarks ? `
             <div style="margin-top:7px; padding:6px 10px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; font-size:0.77rem;">
@@ -809,54 +1275,19 @@ class OccupancyManager {
       `;
     }).join("");
 
-    const inlineEditItem = this.inlineHistEditId
-      ? this.selectedStationHistory.find((h) => Number(h.id) === Number(this.inlineHistEditId))
-      : null;
-    const defaultHistDate = inlineEditItem
-      ? (inlineEditItem.issue_date || inlineEditItem.base_year || "")
-      : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-
-    const inlineFormHtml = this.inlineHistAddOpen ? `
-      <form onsubmit="window.occupancyManager.submitInlineHistoryForm(event)" style="background:#ffffff; border:1px solid #93c5fd; border-radius:10px; padding:12px; margin-bottom:10px;">
-        <div style="font-weight:800; color:#1e3a8a; font-size:0.83rem; margin-bottom:8px;">
-          ${inlineEditItem ? `✏️ 과거 점용이력 수정 (#${inlineEditItem.id})` : "➕ 이 지점에 과거 점용이력 직접 추가"}
-        </div>
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:7px;">
-          <select id="occ-inline-hist-type" class="form-select">
-            <option value="하천점용" ${(inlineEditItem?.permit_type || this.stationHistPermitFilter) === "하천점용" ? "selected" : ""}>하천점용</option>
-            <option value="도로점용" ${(inlineEditItem?.permit_type || this.stationHistPermitFilter) === "도로점용" ? "selected" : ""}>도로점용</option>
-          </select>
-          <input type="text" id="occ-inline-hist-date" class="form-input" value="${this.esc(defaultHistDate)}" placeholder="발급·승계일자 (YYYY-MM-DD)" required>
-          <input type="text" id="occ-inline-hist-htype" class="form-input" value="${this.esc(inlineEditItem?.history_type || "")}" placeholder="이력유형 (예: 연장허가)">
-          <input type="text" id="occ-inline-hist-branch" class="form-input" value="${this.esc(inlineEditItem?.permit_branch || "기본")}" placeholder="허가브랜치 (기본)">
-          <input type="text" id="occ-inline-hist-pno" class="form-input" value="${this.esc(inlineEditItem?.permit_no && inlineEditItem.permit_no !== "-" ? inlineEditItem.permit_no : "")}" placeholder="허가번호">
-          <input type="text" id="occ-inline-hist-period" class="form-input" value="${this.esc(inlineEditItem?.period_text && inlineEditItem.period_text !== "-" ? inlineEditItem.period_text : "")}" placeholder="점용기간">
-          <input type="text" id="occ-inline-hist-agency" class="form-input" value="${this.esc(inlineEditItem?.permit_agency && inlineEditItem.permit_agency !== "-" ? inlineEditItem.permit_agency : "")}" placeholder="허가기관">
-          <input type="text" id="occ-inline-hist-holder" class="form-input" value="${this.esc(inlineEditItem?.holder_name && inlineEditItem.holder_name !== "-" ? inlineEditItem.holder_name : "")}" placeholder="피허가자(명의)">
-          <input type="text" id="occ-inline-hist-area" class="form-input" value="${this.esc(inlineEditItem?.area_text && inlineEditItem.area_text !== "-" ? inlineEditItem.area_text : "")}" placeholder="점용면적">
-          <input type="text" id="occ-inline-hist-content" class="form-input" value="${this.esc(inlineEditItem?.content || "")}" placeholder="허가내용(점용목적)" style="grid-column: 1 / -1;">
-          <input type="text" id="occ-inline-hist-note" class="form-input" value="${this.esc(inlineEditItem?.note_path || "")}" placeholder="비고 / 문서참고 경로" style="grid-column: 1 / -1;">
-        </div>
-        <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeInlineHistoryForm()">취소</button>
-          <button type="submit" class="btn btn-primary btn-sm">${inlineEditItem ? "수정 저장" : "저장"}</button>
-        </div>
-      </form>
-    ` : "";
-
     panel.innerHTML = `
       <!-- Station Header -->
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:10px; margin-bottom:12px; border-bottom:2px solid #e2e8f0;">
         <div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:1.05rem; font-weight:800; color:#0f172a;">🌊 ${safeName}</span>
-            <span class="badge badge-blue">${this.esc(first.region)}</span>
-            <span style="font-size:0.8rem; color:#64748b; font-weight:600;">${safeCode} · ${this.esc(first.river_grade)}</span>
+            <span class="badge badge-blue" style="white-space:nowrap;">${this.esc(first.region)}</span>
+            <span style="font-size:0.8rem; color:#64748b; font-weight:600; word-break:keep-all;">${safeCode} · ${this.esc(first.river_grade)}</span>
           </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.openStationDetailFromList('${safeCode}')" style="font-size:0.75rem;">🔍 지점 제원 전체보기</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.openFormModal(null, '${safeCode}')" style="font-size:0.75rem;">➕ 이 지점 점용 등록</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.openStationDetailFromList('${safeCode}')" style="font-size:0.75rem; white-space:nowrap;">🔍 지점 제원 전체보기</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.openFormModal(null, '${safeCode}')" style="font-size:0.75rem; white-space:nowrap;">➕ 이 지점 점용 등록</button>
         </div>
       </div>
 
@@ -881,15 +1312,14 @@ class OccupancyManager {
             ${["ALL", "하천점용", "도로점용"].map((pt) => {
               const active = this.stationHistPermitFilter === pt;
               const label = pt === "ALL" ? "전체" : pt;
-              return `<button type="button" class="btn btn-sm" onclick="window.occupancyManager.setInlineHistoryFilter('${pt}')" style="padding:2px 8px; font-size:0.72rem; font-weight:700; background:${active ? "#1e40af" : "#ffffff"}; color:${active ? "#ffffff" : "#475569"}; border:1px solid ${active ? "#1e40af" : "#cbd5e1"};">${label}</button>`;
+              return `<button type="button" class="btn btn-sm" onclick="window.occupancyManager.setInlineHistoryFilter('${pt}')" style="padding:2px 8px; font-size:0.72rem; font-weight:700; white-space:nowrap; background:${active ? "#1e40af" : "#ffffff"}; color:${active ? "#ffffff" : "#475569"}; border:1px solid ${active ? "#1e40af" : "#cbd5e1"};">${label}</button>`;
             }).join("")}
-            <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.toggleHistorySortDir()" style="padding:2px 8px; font-size:0.72rem; border-color:#93c5fd; color:#1e40af; background:#eff6ff; font-weight:700;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.toggleHistorySortDir()" style="padding:2px 8px; font-size:0.72rem; border-color:#93c5fd; color:#1e40af; background:#eff6ff; font-weight:700; white-space:nowrap;">
               ${this.historySortDir === "desc" ? "정렬: 최신순 ▼" : "정렬: 과거순 ▲"}
             </button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.openInlineAddHistoryForm()" style="padding:2px 9px; font-size:0.72rem;">➕ 이력 추가</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.openInlineAddHistoryForm()" style="padding:2px 9px; font-size:0.72rem; white-space:nowrap;">➕ 이력 추가</button>
           </div>
         </div>
-        ${inlineFormHtml}
         ${this._renderHistoryCardsHtml(sortedHistory, stationPermits, "inline")}
       </div>
     `;
@@ -950,30 +1380,29 @@ class OccupancyManager {
         : `<span style="background:#e2e8f0; color:#475569; padding:1px 7px; border-radius:4px; font-size:0.69rem; font-weight:700;">과거 자료</span>`;
 
       return `
-        <div style="border-left:4px solid ${leftBorder}; background:${cardBg}; border-top:1px solid ${isRecent ? "#bfdbfe" : "#e2e8f0"}; border-right:1px solid ${isRecent ? "#bfdbfe" : "#e2e8f0"}; border-bottom:1px solid ${isRecent ? "#bfdbfe" : "#e2e8f0"}; border-radius:0 8px 8px 0; padding:9px 12px; margin-bottom:8px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <span style="font-size:0.71rem; font-weight:800; color:#64748b;">#${idx + 1}</span>
+        <div style="border-left:4px solid ${leftBorder}; background:${cardBg}; border-top:1px solid ${isRecent ? "#bfdbfe" : "#e2e8f0"}; border-right:1px solid ${isRecent ? "#bfdbfe" : "#e2e8f0"}; border-bottom:1px solid ${isRecent ? "#bfdbfe" : "#e2e8f0"}; border-radius:0 8px 8px 0; padding:10px 13px; margin-bottom:9px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1; min-width:0;">
+              <span style="font-size:0.71rem; font-weight:800; color:#64748b; white-space:nowrap;">#${idx + 1}</span>
               ${roleBadge}
-              <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-size:0.7rem;">${this.esc(h.permit_type)}</span>
-              <span style="font-weight:800; color:${isRecent ? "#0f172a" : "#475569"}; font-size:0.83rem;">${this.esc(h.issue_date || h.base_year || "-")}</span>
-              <span style="background:#f1f5f9; color:#1e293b; padding:1px 7px; border-radius:5px; font-size:0.72rem; font-weight:700;">${this.esc(h.history_type || "-")}</span>
-              ${h.permit_branch && h.permit_branch !== "기본" ? `<span style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:4px; font-size:0.7rem; font-weight:600;">${this.esc(h.permit_branch)}</span>` : ""}
+              <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-size:0.7rem; white-space:nowrap;">${this.esc(h.permit_type)}</span>
+              <span style="font-weight:800; color:${isRecent ? "#0f172a" : "#475569"}; font-size:0.83rem; white-space:nowrap;">${this.esc(h.issue_date || h.base_year || "-")}</span>
+              <span style="background:#f1f5f9; color:#1e293b; padding:1px 7px; border-radius:5px; font-size:0.72rem; font-weight:700; white-space:nowrap;">${this.esc(h.history_type || "-")}</span>
+              ${h.permit_branch && h.permit_branch !== "기본" ? `<span style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:4px; font-size:0.7rem; font-weight:600; white-space:nowrap;">${this.esc(h.permit_branch)}</span>` : ""}
             </div>
-            <div style="display:flex; gap:5px;">
-              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.7rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onclick="${editFn}">✏️ 수정</button>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.7rem; color:#dc2626; border-color:#fecaca;" onclick="window.occupancyManager.deleteHistoryItem(${h.id})">삭제</button>
+            <div style="display:flex; gap:5px; flex-shrink:0; white-space:nowrap;">
+              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff; white-space:nowrap;" onclick="${editFn}">✏️ 수정</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.71rem; color:#dc2626; border-color:#fecaca; white-space:nowrap;" onclick="window.occupancyManager.deleteHistoryItem(${h.id})">삭제</button>
             </div>
           </div>
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:3px 12px; font-size:0.76rem; color:${isRecent ? "#334155" : "#475569"};">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:4px 14px; font-size:0.77rem; color:${isRecent ? "#334155" : "#475569"}; word-break:keep-all; line-height:1.45;">
             <div><span style="color:#64748b;">허가번호:</span> <b>${this.esc(h.permit_no || "-")}</b></div>
-            <div><span style="color:#64748b;">점용기간:</span> <b>${this.esc(h.period_text || "-")}</b></div>
+            <div><span style="color:#64748b;">점용기간:</span> <b style="white-space:nowrap;">${this.esc(h.period_text || "-")}</b></div>
             <div><span style="color:#64748b;">허가기관:</span> ${this.esc(h.permit_agency || "-")}</div>
             <div><span style="color:#64748b;">피허가자:</span> ${this.esc(h.holder_name || "-")}</div>
-            <div><span style="color:#64748b;">점용면적:</span> ${this.esc(h.area_text || "-")}</div>
+            <div><span style="color:#64748b;">점용면적:</span> <b>${this.esc(h.area_text || "-")}</b></div>
           </div>
-          ${h.content ? `<div style="margin-top:5px; font-size:0.75rem; color:#1e293b; background:${isRecent ? "#f8fafc" : "#ffffff"}; padding:4px 8px; border-radius:5px;"><b>허가내용:</b> ${this.esc(h.content)}</div>` : ""}
-          ${h.note_path ? `<div style="margin-top:3px; font-size:0.7rem; color:#64748b; word-break:break-all;">📁 원본/참고: ${this.esc(h.note_path)}</div>` : ""}
+          ${h.content ? `<div style="margin-top:6px; font-size:0.76rem; color:#1e293b; background:${isRecent ? "#f8fafc" : "#ffffff"}; padding:5px 9px; border-radius:6px; word-break:keep-all; line-height:1.5;"><b>허가내용:</b> ${this.esc(h.content)}</div>` : ""}
         </div>
       `;
     }).join("");
@@ -1000,57 +1429,11 @@ class OccupancyManager {
   }
 
   openInlineAddHistoryForm() {
-    this.inlineHistEditId = null;
-    this.inlineHistAddOpen = !this.inlineHistAddOpen;
-    if (this.selectedStationCode) this.loadAndRenderSelectedStationDetail(this.selectedStationCode);
+    this.openHistoryFormModal(null, "inline");
   }
 
   openInlineEditHistoryForm(histId) {
-    this.inlineHistEditId = histId;
-    this.inlineHistAddOpen = true;
-    if (this.selectedStationCode) this.loadAndRenderSelectedStationDetail(this.selectedStationCode);
-  }
-
-  closeInlineHistoryForm() {
-    this.inlineHistEditId = null;
-    this.inlineHistAddOpen = false;
-    if (this.selectedStationCode) this.loadAndRenderSelectedStationDetail(this.selectedStationCode);
-  }
-
-  async submitInlineHistoryForm(event) {
-    if (event) event.preventDefault();
-    if (!this.selectedStationCode) return;
-    const st = this.permits.find((p) => String(p.station_code) === String(this.selectedStationCode));
-    const payload = {
-      permit_type: document.getElementById("occ-inline-hist-type").value,
-      station_code: this.selectedStationCode,
-      station_name: st ? st.station_name : "",
-      permit_branch: document.getElementById("occ-inline-hist-branch").value.trim() || "기본",
-      issue_date: document.getElementById("occ-inline-hist-date").value.trim(),
-      history_type: document.getElementById("occ-inline-hist-htype").value.trim() || "변경·연장이력",
-      permit_no: document.getElementById("occ-inline-hist-pno").value.trim() || "-",
-      period_text: document.getElementById("occ-inline-hist-period").value.trim() || "-",
-      permit_agency: document.getElementById("occ-inline-hist-agency").value.trim() || "-",
-      holder_name: document.getElementById("occ-inline-hist-holder").value.trim() || "-",
-      area_text: document.getElementById("occ-inline-hist-area").value.trim() || "-",
-      content: document.getElementById("occ-inline-hist-content").value.trim(),
-      note_path: document.getElementById("occ-inline-hist-note").value.trim()
-    };
-    try {
-      if (this.inlineHistEditId) {
-        await this._api(`/occupancy/history/${this.inlineHistEditId}`, { method: "PUT", body: JSON.stringify(payload) });
-        if (window.app?.showToast) window.app.showToast("과거 점용이력이 수정되었습니다.", "success");
-      } else {
-        await this._api("/occupancy/history", { method: "POST", body: JSON.stringify(payload) });
-        if (window.app?.showToast) window.app.showToast("과거 점용이력이 추가되었습니다.", "success");
-      }
-      this.inlineHistAddOpen = false;
-      this.inlineHistEditId = null;
-      await this.loadData();
-      this._refreshOpenStationDetailModal();
-    } catch (err) {
-      alert(`이력 저장 실패: ${err.message}`);
-    }
+    this.openHistoryFormModal(histId, "inline");
   }
 
   renderExpiryTable() {
@@ -1078,41 +1461,41 @@ class OccupancyManager {
         ? `<div style="font-size:0.7rem; color:#64748b;">(전) ${this.esc(p.prev_permit_no)}</div>`
         : "";
       const expDisplay = p.expiry_type === "DATE" && p.expiry_date
-        ? `<div style="font-weight:700; color:#0f172a;">${this.esc(p.expiry_date)}</div><div style="font-size:0.7rem; color:#64748b;">${this.esc(p.first_permit_date || "-")} ~</div>`
-        : `<div style="font-weight:700; color:#475569;">${this.esc(p.expiry_type || "-")}</div>`;
+        ? `<div style="font-weight:700; color:#0f172a; white-space:nowrap;">${this.esc(p.expiry_date)}</div><div style="font-size:0.7rem; color:#64748b; white-space:nowrap;">${this.esc(p.first_permit_date || "-")} ~</div>`
+        : `<div style="font-weight:700; color:#475569; white-space:nowrap;">${this.esc(p.expiry_type || "-")}</div>`;
 
       return `
         <tr>
-          <td style="text-align:center;">${this.renderDDayBadge(p)}</td>
-          <td style="text-align:center;">${typeBadge}${tempBadge}</td>
-          <td style="text-align:center; font-weight:600; color:#334155;">${this.esc(p.region)}</td>
-          <td>
+          <td style="text-align:center; white-space:nowrap;">${this.renderDDayBadge(p)}</td>
+          <td style="text-align:center; white-space:nowrap;">${typeBadge}${tempBadge}</td>
+          <td style="text-align:center; white-space:nowrap; font-weight:600; color:#334155;">${this.esc(p.region)}</td>
+          <td style="word-break:keep-all;">
             <div style="font-weight:700; color:#0f172a; cursor:pointer; text-decoration:underline; text-decoration-color:#cbd5e1;" onclick="window.occupancyManager.openStationDetailFromList('${this.esc(p.station_code)}')">
               ${this.esc(p.station_name)}
             </div>
-            <div style="font-size:0.72rem; color:#64748b;">${this.esc(p.station_code)} · ${this.esc(p.river_grade)}</div>
+            <div style="font-size:0.72rem; color:#64748b; white-space:nowrap;">${this.esc(p.station_code)} · ${this.esc(p.river_grade)}</div>
           </td>
-          <td>
+          <td style="word-break:keep-all;">
             <div style="font-weight:600; color:#1e293b;">${this.esc(p.permit_no || "-")}</div>
             ${prevNo}
           </td>
-          <td>
+          <td style="word-break:keep-all; line-height:1.4;">
             <div style="font-size:0.78rem; font-weight:600; color:#1e293b;">${this.esc(p.permit_agency || "-")}</div>
             <div style="font-size:0.72rem; color:#475569;">신청: ${this.esc(p.applicant_agency || "-")}</div>
           </td>
-          <td style="text-align:center;">${expDisplay}</td>
-          <td style="text-align:center;">
+          <td style="text-align:center; white-space:nowrap;">${expDisplay}</td>
+          <td style="text-align:center; white-space:nowrap;">
             ${this.renderRenewalBadge(p.renewal_status)}
             ${p.renewal_memo ? `<div style="font-size:0.69rem; color:#475569; margin-top:2px; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${this.esc(p.renewal_memo)}">${this.esc(p.renewal_memo)}</div>` : ""}
           </td>
           <td>${this.renderRemarksHtml(p.remarks, true)}</td>
           <td style="text-align:center; white-space:nowrap;">
-            <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
-              ${isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦 이력이관</button>` : ""}
-              <button class="btn btn-primary btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openRenewalModal(${p.id})" title="연장·변경 신청상태 기록 또는 갱신 완료 처리">🔄 연장/변경</button>
-              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', '${this.esc(p.permit_type)}')" title="해당 지점의 과거 점용이력 전체 보기">📜 이력(${p.historyCount})</button>
-              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openFormModal(${p.id})" title="점용 내용 직접 수정">✏️</button>
-              ${p.expiry_type === "DATE" && p.expiry_date && !isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#047857; border-color:#a7f3d0; background:#ecfdf5;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})" title="업무·점검 일정에 만료 60일 전 연장신청 일정 등록">📅</button>` : ""}
+            <div style="display:inline-flex; gap:4px; justify-content:center; flex-wrap:nowrap;">
+              ${isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff; white-space:nowrap;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦 이관</button>` : ""}
+              <button class="btn btn-primary btn-sm" style="padding:3px 7px; font-size:0.71rem; white-space:nowrap;" onclick="window.occupancyManager.openRenewalModal(${p.id})" title="연장·변경 신청상태 기록 또는 갱신 완료 처리">🔄 연장/변경</button>
+              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff; white-space:nowrap;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', '${this.esc(p.permit_type)}')" title="해당 지점의 과거 점용이력 전체 보기">📜 이력(${p.historyCount})</button>
+              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; white-space:nowrap;" onclick="window.occupancyManager.openFormModal(${p.id})" title="점용 내용 직접 수정">✏️</button>
+              ${p.expiry_type === "DATE" && p.expiry_date && !isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#047857; border-color:#a7f3d0; background:#ecfdf5; white-space:nowrap;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})" title="업무·점검 일정에 만료 60일 전 연장신청 일정 등록">📅</button>` : ""}
             </div>
           </td>
         </tr>
@@ -1144,34 +1527,34 @@ class OccupancyManager {
       const areaStr = p.area_sqm !== null && p.area_sqm !== undefined && p.area_sqm !== "" ? `${Number(p.area_sqm).toLocaleString()}㎡` : "-";
       return `
         <tr>
-          <td style="text-align:center; color:#64748b;">${idx + 1}</td>
-          <td style="text-align:center;">${typeBadge}${tempBadge}</td>
-          <td style="text-align:center;">${this.esc(p.region)}</td>
-          <td>
+          <td style="text-align:center; color:#64748b; white-space:nowrap;">${idx + 1}</td>
+          <td style="text-align:center; white-space:nowrap;">${typeBadge}${tempBadge}</td>
+          <td style="text-align:center; white-space:nowrap;">${this.esc(p.region)}</td>
+          <td style="word-break:keep-all;">
             <div style="font-weight:700; color:#0f172a; cursor:pointer; text-decoration:underline; text-decoration-color:#cbd5e1;" onclick="window.occupancyManager.openStationDetailFromList('${this.esc(p.station_code)}')">
               ${this.esc(p.station_name)}
             </div>
-            <div style="font-size:0.71rem; color:#64748b;">${this.esc(p.station_code)} · ${this.esc(p.river_grade)}</div>
+            <div style="font-size:0.71rem; color:#64748b; white-space:nowrap;">${this.esc(p.station_code)} · ${this.esc(p.river_grade)}</div>
           </td>
-          <td>
+          <td style="word-break:keep-all;">
             <div style="font-weight:600;">${this.esc(p.permit_no || "-")}</div>
             ${p.prev_permit_no && p.prev_permit_no !== "-" ? `<div style="font-size:0.7rem; color:#64748b;">전) ${this.esc(p.prev_permit_no)}</div>` : ""}
           </td>
-          <td style="font-size:0.78rem;">${this.esc(p.permit_agency || "-")}</td>
-          <td style="font-size:0.78rem; font-weight:600; color:#1e3a8a;">${this.esc(p.applicant_agency || "-")}</td>
-          <td style="text-align:center;">
-            <div style="font-size:0.76rem; font-weight:600;">${this.esc(p.period_text || "-")}</div>
-            <div style="margin-top:2px;">${this.renderDDayBadge(p)}</div>
+          <td style="font-size:0.78rem; word-break:keep-all; line-height:1.4;">${this.esc(p.permit_agency || "-")}</td>
+          <td style="font-size:0.78rem; font-weight:600; color:#1e3a8a; word-break:keep-all;">${this.esc(p.applicant_agency || "-")}</td>
+          <td style="text-align:center; white-space:nowrap;">
+            <div style="font-size:0.76rem; font-weight:600; white-space:nowrap;">${this.esc(p.period_text || "-")}</div>
+            <div style="margin-top:3px;">${this.renderDDayBadge(p)}</div>
           </td>
-          <td style="text-align:right; font-variant-numeric:tabular-nums;">${areaStr}</td>
-          <td style="font-size:0.76rem;">${this.esc(p.purpose || "-")}</td>
+          <td style="text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;">${areaStr}</td>
+          <td style="font-size:0.76rem; word-break:keep-all; line-height:1.45;">${this.esc(p.purpose || "-")}</td>
           <td>${this.renderRemarksHtml(p.remarks, true)}</td>
           <td style="text-align:center; white-space:nowrap;">
-            <div style="display:flex; gap:4px; justify-content:center;">
-              ${isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦</button>` : ""}
-              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', 'ALL')">📜 이력(${p.stationHistoryTotal})</button>
-              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
-              <button class="btn btn-primary btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄</button>
+            <div style="display:inline-flex; gap:4px; justify-content:center; flex-wrap:nowrap;">
+              ${isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff; white-space:nowrap;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦</button>` : ""}
+              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff; white-space:nowrap;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', 'ALL')">📜 이력(${p.stationHistoryTotal})</button>
+              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; white-space:nowrap;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
+              <button class="btn btn-primary btn-sm" style="padding:3px 7px; font-size:0.71rem; white-space:nowrap;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄</button>
             </div>
           </td>
         </tr>
@@ -1229,31 +1612,31 @@ class OccupancyManager {
         html += permits.map((p) => {
           const isRiver = p.permit_type === "하천점용";
           const borderCol = p.expiryBucket === "expired" ? "#fca5a5" : (p.expiryBucket === "urgent_90" ? "#fdba74" : "#e2e8f0");
-          const hasRemarks = p.remarks && p.remarks.trim() !== "" && p.remarks.trim() !== "-";
+          const hasRemarks = this.hasUiRemarks(p);
           return `
             <div style="border:1px solid ${borderCol}; border-radius:10px; padding:10px 12px; margin-bottom:8px; background:#ffffff;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                  <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-weight:700;">${this.esc(p.permit_type)}</span>
-                  ${p.occupancy_kind === "일시점용(연장불필요)" ? `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:1px 7px; border-radius:999px; font-size:0.69rem; font-weight:800;">일시점용·연장불필요</span>` : ""}
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:7px;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1; min-width:0;">
+                  <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-weight:700; white-space:nowrap;">${this.esc(p.permit_type)}</span>
+                  ${p.occupancy_kind === "일시점용(연장불필요)" ? `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:1px 7px; border-radius:999px; font-size:0.69rem; font-weight:800; white-space:nowrap;">일시점용·연장불필요</span>` : ""}
                   ${this.renderDDayBadge(p)}
                   ${this.renderRenewalBadge(p.renewal_status)}
-                  <b style="color:#0f172a; font-size:0.86rem;">${this.esc(p.permit_no || "-")}</b>
-                  ${p.prev_permit_no && p.prev_permit_no !== "-" ? `<span style="font-size:0.73rem; color:#64748b;">(변경전: ${this.esc(p.prev_permit_no)})</span>` : ""}
+                  <b style="color:#0f172a; font-size:0.86rem; word-break:keep-all;">${this.esc(p.permit_no || "-")}</b>
+                  ${p.prev_permit_no && p.prev_permit_no !== "-" ? `<span style="font-size:0.73rem; color:#64748b; word-break:keep-all;">(변경전: ${this.esc(p.prev_permit_no)})</span>` : ""}
                 </div>
-                <div style="display:flex; gap:5px;">
-                  ${p.occupancy_kind === "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:2px 8px; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})">📦 종료·이력이관</button>` : ""}
-                  <button type="button" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:2px 8px;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄 연장/변경</button>
-                  <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:2px 8px;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
+                <div style="display:flex; gap:5px; flex-shrink:0; white-space:nowrap;">
+                  ${p.occupancy_kind === "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:2px 8px; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff; white-space:nowrap;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})">📦 종료·이력이관</button>` : ""}
+                  <button type="button" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:2px 8px; white-space:nowrap;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄 연장/변경</button>
+                  <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:2px 8px; white-space:nowrap;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
                 </div>
               </div>
-              <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:4px 12px; font-size:0.78rem; color:#334155;">
+              <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:4px 14px; font-size:0.78rem; color:#334155; word-break:keep-all; line-height:1.45;">
                 <div><span style="color:#64748b;">허가기관:</span> <b>${this.esc(p.permit_agency || "-")}</b></div>
                 <div><span style="color:#64748b;">신청기관:</span> <b>${this.esc(p.applicant_agency || "-")}</b></div>
-                <div><span style="color:#64748b;">점용기간:</span> <b>${this.esc(p.period_text || "-")}</b></div>
-                <div><span style="color:#64748b;">점용면적:</span> <b>${p.area_sqm !== null && p.area_sqm !== undefined ? `${p.area_sqm}㎡` : "-"}</b></div>
-                <div><span style="color:#64748b;">점용내용:</span> ${this.esc(p.purpose || "-")}</div>
+                <div><span style="color:#64748b;">점용기간:</span> <b style="white-space:nowrap;">${this.esc(p.period_text || "-")}</b></div>
+                <div><span style="color:#64748b;">점용면적:</span> <b style="white-space:nowrap;">${p.area_sqm !== null && p.area_sqm !== undefined ? `${p.area_sqm}㎡` : "-"}</b></div>
                 <div><span style="color:#64748b;">승계여부:</span> ${this.esc(p.succession_status || "-")}${p.succession_date ? ` (${this.esc(p.succession_date)})` : ""}</div>
+                <div style="grid-column: 1 / -1;"><span style="color:#64748b;">점용내용:</span> ${this.esc(p.purpose || "-")}</div>
               </div>
               ${hasRemarks ? `
                 <div style="margin-top:6px; padding:6px 9px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; font-size:0.76rem;">
@@ -1663,9 +2046,7 @@ class OccupancyManager {
     this.currentHistoryContext = { stationCode, stationName, permitType };
 
     document.getElementById("occ-hist-modal-title").textContent = `📜 과거 점용이력 — ${stationName} (${stationCode})`;
-    document.getElementById("occ-hist-add-type").value = permitType === "도로점용" ? "도로점용" : "하천점용";
-    document.getElementById("occ-hist-add-date").value = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-    document.getElementById("occ-hist-add-form").style.display = "none";
+    this.closeHistoryForm();
 
     modal.classList.add("active");
     await this.loadHistoryModalList(permitType);
@@ -1710,83 +2091,86 @@ class OccupancyManager {
     container.innerHTML = this._renderHistoryCardsHtml(rows, stationPermits, "modal");
   }
 
-  toggleAddHistoryForm() {
-    const form = document.getElementById("occ-hist-add-form");
-    if (!form) return;
-    const isEditing = Boolean(document.getElementById("occ-hist-edit-id")?.value);
-    if (form.style.display !== "none" && !isEditing) {
-      form.style.display = "none";
-      return;
+  openHistoryFormModal(histId = null, source = "modal") {
+    const formModal = document.getElementById("occupancy-history-form-modal");
+    const fieldsEl = document.getElementById("occ-hist-form-fields");
+    const bannerEl = document.getElementById("occ-hist-form-station-banner");
+    if (!formModal || !fieldsEl) return;
+
+    let stationCode = "", stationName = "", permitType = "하천점용";
+    let item = null;
+
+    if (source === "inline") {
+      stationCode = String(this.selectedStationCode || "").trim();
+      const stPermit = this.permits.find((p) => String(p.station_code).trim() === stationCode);
+      stationName = stPermit ? stPermit.station_name : "";
+      permitType = this.stationHistPermitFilter === "도로점용" ? "도로점용" : "하천점용";
+      if (histId) {
+        item = (this.selectedStationHistory || []).find((r) => Number(r.id) === Number(histId)) || null;
+      }
+    } else {
+      stationCode = String(this.currentHistoryContext?.stationCode || "").trim();
+      stationName = this.currentHistoryContext?.stationName || "";
+      permitType = this.currentHistoryContext?.permitType === "도로점용" ? "도로점용" : "하천점용";
+      if (histId) {
+        item = (this.currentHistoryRows || []).find((r) => Number(r.id) === Number(histId)) || null;
+      }
     }
-    document.getElementById("occ-hist-edit-id").value = "";
-    document.getElementById("occ-hist-form-title").textContent = "➕ 신규 점용이력 추가";
-    document.getElementById("occ-hist-submit-btn").textContent = "저장";
-    document.getElementById("occ-hist-add-type").value = this.currentHistoryContext?.permitType === "도로점용" ? "도로점용" : "하천점용";
-    document.getElementById("occ-hist-add-date").value = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-    document.getElementById("occ-hist-add-htype").value = "";
-    document.getElementById("occ-hist-add-branch").value = "기본";
-    document.getElementById("occ-hist-add-pno").value = "";
-    document.getElementById("occ-hist-add-period").value = "";
-    document.getElementById("occ-hist-add-agency").value = "";
-    document.getElementById("occ-hist-add-holder").value = "";
-    document.getElementById("occ-hist-add-area").value = "";
-    document.getElementById("occ-hist-add-content").value = "";
-    document.getElementById("occ-hist-add-note").value = "";
-    form.style.display = "block";
-    form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (histId && !item) return;
+
+    this.historyFormContext = {
+      source,
+      stationCode,
+      stationName,
+      permitType: item ? item.permit_type : permitType,
+      editId: item ? item.id : null,
+      existingNotePath: item ? (item.note_path || "") : ""
+    };
+
+    document.getElementById("occ-hist-edit-id").value = item ? item.id : "";
+    document.getElementById("occ-hist-form-title").textContent = item
+      ? `✏️ 과거 점용이력 수정 (#${item.id})`
+      : "➕ 신규 점용이력 추가";
+    document.getElementById("occ-hist-submit-btn").textContent = item ? "수정 저장" : "저장";
+    if (bannerEl) {
+      bannerEl.textContent = `📍 대상 관측소: ${stationName || "-"} (${stationCode || "-"})`;
+    }
+
+    fieldsEl.innerHTML = this._buildStructuredHistoryFieldsHtml("occ-hist", item, this.historyFormContext.permitType);
+    formModal.classList.add("active");
+  }
+
+  closeHistoryFormModal() {
+    document.getElementById("occupancy-history-form-modal")?.classList.remove("active");
+    const idEl = document.getElementById("occ-hist-edit-id");
+    if (idEl) idEl.value = "";
+    this.historyFormContext = null;
+  }
+
+  toggleAddHistoryForm() {
+    this.openHistoryFormModal(null, "modal");
   }
 
   openEditHistoryForm(histId) {
-    const item = (this.currentHistoryRows || []).find((r) => Number(r.id) === Number(histId));
-    if (!item) return;
-    const form = document.getElementById("occ-hist-add-form");
-    if (!form) return;
-
-    document.getElementById("occ-hist-edit-id").value = item.id;
-    document.getElementById("occ-hist-form-title").textContent = `✏️ 과거 점용이력 수정 (#${item.id})`;
-    document.getElementById("occ-hist-submit-btn").textContent = "수정 저장";
-    document.getElementById("occ-hist-add-type").value = item.permit_type === "도로점용" ? "도로점용" : "하천점용";
-    document.getElementById("occ-hist-add-date").value = item.issue_date || item.base_year || "";
-    document.getElementById("occ-hist-add-htype").value = item.history_type || "";
-    document.getElementById("occ-hist-add-branch").value = item.permit_branch || "기본";
-    document.getElementById("occ-hist-add-pno").value = item.permit_no && item.permit_no !== "-" ? item.permit_no : "";
-    document.getElementById("occ-hist-add-period").value = item.period_text && item.period_text !== "-" ? item.period_text : "";
-    document.getElementById("occ-hist-add-agency").value = item.permit_agency && item.permit_agency !== "-" ? item.permit_agency : "";
-    document.getElementById("occ-hist-add-holder").value = item.holder_name && item.holder_name !== "-" ? item.holder_name : "";
-    document.getElementById("occ-hist-add-area").value = item.area_text && item.area_text !== "-" ? item.area_text : "";
-    document.getElementById("occ-hist-add-content").value = item.content || "";
-    document.getElementById("occ-hist-add-note").value = item.note_path || "";
-
-    form.style.display = "block";
-    form.scrollIntoView({ behavior: "smooth", block: "start" });
+    this.openHistoryFormModal(histId, "modal");
   }
 
   closeHistoryForm() {
-    const form = document.getElementById("occ-hist-add-form");
-    if (form) form.style.display = "none";
-    const idEl = document.getElementById("occ-hist-edit-id");
-    if (idEl) idEl.value = "";
+    this.closeHistoryFormModal();
   }
 
   async submitHistoryForm(event) {
     if (event) event.preventDefault();
-    if (!this.currentHistoryContext) return;
+    const ctx = this.historyFormContext || (this.currentHistoryContext ? { ...this.currentHistoryContext, source: "modal" } : null);
+    if (!ctx || !ctx.stationCode) return;
+
     const editId = document.getElementById("occ-hist-edit-id")?.value;
-    const payload = {
-      permit_type: document.getElementById("occ-hist-add-type").value,
-      station_code: this.currentHistoryContext.stationCode,
-      station_name: this.currentHistoryContext.stationName,
-      permit_branch: document.getElementById("occ-hist-add-branch").value.trim() || "기본",
-      issue_date: document.getElementById("occ-hist-add-date").value.trim(),
-      history_type: document.getElementById("occ-hist-add-htype").value.trim() || "변경·연장이력",
-      permit_no: document.getElementById("occ-hist-add-pno").value.trim() || "-",
-      period_text: document.getElementById("occ-hist-add-period").value.trim() || "-",
-      permit_agency: document.getElementById("occ-hist-add-agency").value.trim() || "-",
-      holder_name: document.getElementById("occ-hist-add-holder").value.trim() || "-",
-      area_text: document.getElementById("occ-hist-add-area").value.trim() || "-",
-      content: document.getElementById("occ-hist-add-content").value.trim(),
-      note_path: document.getElementById("occ-hist-add-note").value.trim()
-    };
+    const payload = this._collectStructuredHistoryPayload(
+      "occ-hist",
+      ctx.stationCode,
+      ctx.stationName
+    );
+    if (!payload) return;
     try {
       if (editId) {
         await this._api(`/occupancy/history/${editId}`, { method: "PUT", body: JSON.stringify(payload) });
@@ -1795,8 +2179,11 @@ class OccupancyManager {
         await this._api("/occupancy/history", { method: "POST", body: JSON.stringify(payload) });
         if (window.app?.showToast) window.app.showToast("과거 점용이력이 추가되었습니다.", "success");
       }
-      this.closeHistoryForm();
-      await this.loadHistoryModalList(this.currentHistoryContext.permitType);
+      this.closeHistoryFormModal();
+      const histModal = document.getElementById("occupancy-history-modal");
+      if (histModal && histModal.classList.contains("active") && this.currentHistoryContext) {
+        await this.loadHistoryModalList(this.currentHistoryContext.permitType);
+      }
       await this.loadData();
       this._refreshOpenStationDetailModal();
     } catch (err) {
@@ -1808,7 +2195,11 @@ class OccupancyManager {
     if (!confirm("이 과거 이력 항목을 삭제하시겠습니까?")) return;
     try {
       await this._api(`/occupancy/history/${histId}`, { method: "DELETE" });
-      await this.loadHistoryModalList(this.currentHistoryContext?.permitType || "ALL");
+      if (window.app?.showToast) window.app.showToast("과거 점용이력이 삭제되었습니다.", "success");
+      const histModal = document.getElementById("occupancy-history-modal");
+      if (histModal && histModal.classList.contains("active") && this.currentHistoryContext) {
+        await this.loadHistoryModalList(this.currentHistoryContext.permitType);
+      }
       await this.loadData();
       this._refreshOpenStationDetailModal();
     } catch (err) {
@@ -1848,7 +2239,7 @@ class OccupancyManager {
           region: p.region || "전국",
           stationName: p.station_name,
           assignee: window.apiClient?.user?.name || "담당자",
-          description: `허가기관: ${p.permit_agency || "-"} / 신청기관: ${p.applicant_agency || "-"} / 만료일: ${p.expiry_date} / 비고: ${p.remarks || "-"}`
+          description: `허가기관: ${p.permit_agency || "-"} / 신청기관: ${p.applicant_agency || "-"} / 만료일: ${p.expiry_date} / 비고: ${this.getUiRemarks(p.remarks) || "-"}`
         })
       });
       if (window.app?.showToast) window.app.showToast(`업무 일정(${targetDate})에 연장 신청 일정이 등록되었습니다.`, "success");

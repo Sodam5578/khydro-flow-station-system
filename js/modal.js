@@ -377,14 +377,14 @@ class ModalManager {
       rvDetailsHtml = `
         <div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">
           ${loggerInfo ? `
-            <div style="display:flex; align-items:center; justify-content:space-between; background:#ffffff; padding:4px 8px; border-radius:4px; border:1px solid #e2e8f0; font-size:0.8rem;">
-              <span>📟 <b>로거(Logger) PC</b>: <code style="font-size:0.75rem; color:#1e40af; font-weight:700;">${loggerInfo.agentName || "-"}</code></span>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; background:#ffffff; padding:5px 9px; border-radius:4px; border:1px solid #e2e8f0; font-size:0.8rem;">
+              <span style="word-break:keep-all;">📟 <b>로거(Logger) PC</b>: <code style="font-size:0.75rem; color:#1e40af; font-weight:700;">${loggerInfo.agentName || "-"}</code></span>
               ${loggerBadge}
             </div>
           ` : ""}
           ${senderInfo ? `
-            <div style="display:flex; align-items:center; justify-content:space-between; background:#ffffff; padding:4px 8px; border-radius:4px; border:1px solid #e2e8f0; font-size:0.8rem;">
-              <span>📡 <b>샌더(Sender) PC</b>: <code style="font-size:0.75rem; color:#1e40af; font-weight:700;">${senderInfo.agentName || "-"}</code></span>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; background:#ffffff; padding:5px 9px; border-radius:4px; border:1px solid #e2e8f0; font-size:0.8rem;">
+              <span style="word-break:keep-all;">📡 <b>샌더(Sender) PC</b>: <code style="font-size:0.75rem; color:#1e40af; font-weight:700;">${senderInfo.agentName || "-"}</code></span>
               ${senderBadge}
             </div>
           ` : ""}
@@ -393,12 +393,12 @@ class ModalManager {
     }
 
     modalBody.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; padding:0.75rem 1rem; background:${isDual ? "#fdf4ff; border:1px solid #f0abfc;" : "#eff6ff; border:1px solid #bfdbfe;"} border-radius:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:0.75rem; padding:0.75rem 1rem; background:${isDual ? "#fdf4ff; border:1px solid #f0abfc;" : "#eff6ff; border:1px solid #bfdbfe;"} border-radius:8px;">
         <div>
           <div style="font-size:0.8rem; color:${isDual ? "#86198f" : "#1e40af"}; font-weight:600;">지점 관리코드</div>
           <div style="font-size:1.2rem; font-weight:800; color:${isDual ? "#701a75" : "#1e3a8a"};">${st.code || "미부여"}</div>
         </div>
-        <div>${operatingHtml}</div>
+        <div style="flex-shrink:0;">${operatingHtml}</div>
       </div>
 
       <div class="detail-section-title">📍 시설 기본 제원 및 위치 정보</div>
@@ -412,15 +412,15 @@ class ModalManager {
           <th>위치(주소)</th><td>${st.address || "-"}</td>
         </tr>
         <tr>
-          <th>경위도 (도분초)</th><td><b>${st.coords?.latDMS || "-"} / ${st.coords?.lonDMS || "-"}</b></td>
-          <th>경위도 (십진수)</th><td>${st.coords?.lat || "-"}, ${st.coords?.lon || "-"}</td>
+          <th>경위도 (도분초)</th><td><b style="white-space:nowrap;">${st.coords?.latDMS || "-"} / ${st.coords?.lonDMS || "-"}</b></td>
+          <th>경위도 (십진수)</th><td><span style="white-space:nowrap;">${st.coords?.lat || "-"}, ${st.coords?.lon || "-"}</span></td>
         </tr>
         <tr>
           <th>설치년도 / 개시년도</th>
-          <td>${st.installYear || "-"}년 / ${st.obsStartYear || "-"}년</td>
+          <td><span style="white-space:nowrap;">${st.installYear || "-"}년 / ${st.obsStartYear || "-"}년</span></td>
           <th>유속계 형식</th>
           <td>
-            <b>${st.gaugeType || "-"}</b> (EWSV:${st.ewsvCount||"-"}, ADVM:${st.advmCount||"-"})
+            <b>${st.gaugeType || "-"}</b> <span style="white-space:nowrap;">(EWSV:${st.ewsvCount||"-"}, ADVM:${st.advmCount||"-"})</span>
             ${(st.ewsvWireless || st.maintenance?.ewsvWireless) ? '<span class="badge badge-cyan" style="font-weight:700; margin-left:6px;">📶 EWSV 무선지점</span>' : ""}
           </td>
         </tr>

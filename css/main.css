@@ -653,6 +653,8 @@ body {
   border-radius: var(--radius-full);
   font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge-blue { background-color: #dbeafe; color: #1e40af; }
@@ -743,7 +745,7 @@ body {
 
 #detail-modal .modal-dialog,
 #edit-modal .modal-dialog {
-  max-width: 980px;
+  max-width: 1180px;
   width: 94vw;
 }
 
@@ -886,18 +888,23 @@ textarea.form-input,
 }
 
 .detail-table th {
-  width: 25%;
+  width: 17%;
   background-color: #f8fafc;
   padding: 0.6rem 0.75rem;
   color: var(--text-muted);
   border: 1px solid var(--border-color);
   text-align: left;
+  white-space: nowrap;
+  word-break: keep-all;
 }
 
 .detail-table td {
+  width: 33%;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--border-color);
   color: var(--text-main);
+  word-break: keep-all;
+  line-height: 1.45;
 }
 
 /* Toast Notifications */

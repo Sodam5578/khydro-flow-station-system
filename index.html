@@ -21,7 +21,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="css/main.css?v=5.0">
+  <link rel="stylesheet" href="css/main.css?v=5.1">
   <link rel="stylesheet" href="css/leaflet-custom.css?v=4.2">
   <style>
     @media (max-width: 960px) {
@@ -1227,8 +1227,8 @@
                         <th style="min-width: 220px;">장비 모델명 및 제원 (S/N · 자산번호)</th>
                         <th style="width: 95px; text-align: center;">운영상태</th>
                         <th style="width: 155px; text-align: center;">내용연수 (조달청 고시)</th>
-                        <th style="width: 195px; text-align: center;">정기검정 (유속계·수위계)</th>
-                        <th style="width: 135px; text-align: center;">관리 / 작업</th>
+                        <th style="width: 205px; text-align: center;">정기검정 (유속계·수위계)</th>
+                        <th style="min-width: 185px; text-align: center;">관리 / 작업</th>
                       </tr>
                     </thead>
                     <tbody id="eq-all-devices-tbody">
@@ -1385,15 +1385,15 @@
                     <thead>
                       <tr>
                         <th style="width: 45px; text-align: center;">No.</th>
-                        <th style="width: 95px; text-align: center;">작업일자</th>
-                        <th style="width: 150px;">관측소명(권역)</th>
-                        <th style="width: 90px; text-align: center;">작업구분</th>
-                        <th style="width: 140px; text-align: center;">표준 조치유형</th>
-                        <th>교체 내역 (전/후 S/N) 및 부품</th>
-                        <th style="width: 110px; text-align: center;">측정/파라미터</th>
-                        <th style="width: 90px; text-align: center;">작업자</th>
-                        <th>상세 조치내역</th>
-                        <th style="width: 115px; text-align: center;">작업 관리</th>
+                        <th style="min-width: 102px; text-align: center;">작업일자</th>
+                        <th style="min-width: 155px;">관측소명(권역)</th>
+                        <th style="min-width: 92px; text-align: center;">작업구분</th>
+                        <th style="min-width: 145px; text-align: center;">표준 조치유형</th>
+                        <th style="min-width: 200px;">교체 내역 (전/후 S/N) 및 부품</th>
+                        <th style="min-width: 115px; text-align: center;">측정/파라미터</th>
+                        <th style="min-width: 90px; text-align: center;">작업자</th>
+                        <th style="min-width: 240px;">상세 조치내역</th>
+                        <th style="min-width: 120px; text-align: center;">작업 관리</th>
                       </tr>
                     </thead>
                     <tbody id="eq-actions-table-body">
@@ -3062,16 +3062,16 @@
                   <table class="custom-table" style="width:100%; font-size:0.79rem;">
                     <thead style="position:sticky; top:0; z-index:2; background:#f1f5f9;">
                       <tr>
-                        <th style="width:96px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">D-Day <span class="occ-sort-ind">▲</span></th>
-                        <th style="width:66px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_type')" data-sort-col="permit_type">구분 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="width:66px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('region')" data-sort-col="region">권역 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="min-width:150px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('station_name')" data-sort-col="station_name">관측소 (코드·하천) <span class="occ-sort-ind">⇅</span></th>
-                        <th style="min-width:130px;">현행 허가번호</th>
-                        <th style="min-width:140px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_agency')" data-sort-col="permit_agency">허가기관 / 신청기관 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="width:108px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">만료일 <span class="occ-sort-ind">▲</span></th>
-                        <th style="width:96px; text-align:center;">연장상태</th>
-                        <th style="min-width:200px;">비고 (특이사항)</th>
-                        <th style="width:200px; text-align:center;">관리</th>
+                        <th style="width:96px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">D-Day <span class="occ-sort-ind">▲</span></th>
+                        <th style="width:74px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_type')" data-sort-col="permit_type">구분 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:68px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('region')" data-sort-col="region">권역 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:165px; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('station_name')" data-sort-col="station_name">관측소 (코드·하천) <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:155px; white-space:nowrap;">현행 허가번호</th>
+                        <th style="min-width:175px; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_agency')" data-sort-col="permit_agency">허가기관 / 신청기관 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:108px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">만료일 <span class="occ-sort-ind">▲</span></th>
+                        <th style="min-width:96px; text-align:center; white-space:nowrap;">연장상태</th>
+                        <th style="min-width:220px; white-space:nowrap;">비고 (특이사항)</th>
+                        <th style="min-width:185px; text-align:center; white-space:nowrap;">관리</th>
                       </tr>
                     </thead>
                     <tbody id="occ-expiry-tbody"></tbody>
@@ -3179,18 +3179,18 @@
                   <table class="custom-table" style="width:100%; font-size:0.78rem;">
                     <thead style="position:sticky; top:0; z-index:2; background:#f1f5f9;">
                       <tr>
-                        <th style="width:45px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('seq_no')" data-sort-col="seq_no">No <span class="occ-sort-ind">⇅</span></th>
-                        <th style="width:74px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_type')" data-sort-col="permit_type">구분 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="width:66px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('region')" data-sort-col="region">권역 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="min-width:145px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('station_name')" data-sort-col="station_name">관측소 (코드·하천) <span class="occ-sort-ind">⇅</span></th>
-                        <th style="min-width:125px;">현행(최신) 허가번호</th>
-                        <th style="min-width:125px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_agency')" data-sort-col="permit_agency">허가기관 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="min-width:110px; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('applicant_agency')" data-sort-col="applicant_agency">신청기관 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="min-width:148px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">점용기간 / D-Day <span class="occ-sort-ind">▲</span></th>
-                        <th style="width:76px; text-align:right; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('area_sqm')" data-sort-col="area_sqm">면적 <span class="occ-sort-ind">⇅</span></th>
-                        <th style="min-width:130px;">점용내용</th>
-                        <th style="min-width:190px;">비고 (특이사항)</th>
-                        <th style="width:165px; text-align:center; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('historyCount')" data-sort-col="historyCount">이력 / 관리 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:45px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('seq_no')" data-sort-col="seq_no">No <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:82px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_type')" data-sort-col="permit_type">구분 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="width:68px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('region')" data-sort-col="region">권역 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:160px; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('station_name')" data-sort-col="station_name">관측소 (코드·하천) <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:150px; white-space:nowrap;">현행(최신) 허가번호</th>
+                        <th style="min-width:165px; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('permit_agency')" data-sort-col="permit_agency">허가기관 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:125px; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('applicant_agency')" data-sort-col="applicant_agency">신청기관 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:180px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('expiry')" data-sort-col="expiry">점용기간 / D-Day <span class="occ-sort-ind">▲</span></th>
+                        <th style="min-width:86px; text-align:right; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('area_sqm')" data-sort-col="area_sqm">면적 <span class="occ-sort-ind">⇅</span></th>
+                        <th style="min-width:185px; white-space:nowrap;">점용내용</th>
+                        <th style="min-width:215px; white-space:nowrap;">비고 (특이사항)</th>
+                        <th style="min-width:165px; text-align:center; white-space:nowrap; cursor:pointer; user-select:none;" onclick="window.occupancyManager.toggleSort('historyCount')" data-sort-col="historyCount">이력 / 관리 <span class="occ-sort-ind">⇅</span></th>
                       </tr>
                     </thead>
                     <tbody id="occ-ledger-tbody"></tbody>
@@ -3245,7 +3245,7 @@
 
   <!-- MODAL: Station Detail View -->
   <div class="modal-backdrop" id="detail-modal">
-    <div class="modal-dialog" style="max-width: 980px; width: 94vw;">
+    <div class="modal-dialog" style="max-width: 1180px; width: 94vw;">
       <div class="modal-header">
         <div class="modal-title" id="detail-modal-title">관측시설 상세 정보</div>
         <button class="modal-close" onclick="window.modalManager.closeDetail()">✕</button>
@@ -3263,7 +3263,7 @@
 
   <!-- MODAL: Station Edit & Add Form -->
   <div class="modal-backdrop" id="edit-modal">
-    <div class="modal-dialog" style="max-width: 980px; width: 94vw;">
+    <div class="modal-dialog" style="max-width: 1180px; width: 94vw;">
       <div class="modal-header">
         <div class="modal-title" id="edit-modal-title">관측시설 정보 편집</div>
         <button class="modal-close" onclick="window.modalManager.closeEdit()">✕</button>
@@ -4358,7 +4358,7 @@
 
   <!-- 1. Equipment Add Modal -->
   <div class="modal-backdrop" id="eq-add-modal">
-    <div class="modal-dialog" style="max-width: 840px; width: 92vw; max-height: 92vh;">
+    <div class="modal-dialog" style="max-width: 980px; width: 94vw; max-height: 92vh;">
       <div class="modal-header">
         <div class="modal-title"><span>➕</span> 새 장비 신규 등록</div>
         <button class="modal-close" onclick="window.equipmentManager.closeAddDeviceModal()">✕</button>
@@ -4475,7 +4475,7 @@
 
   <!-- 2. Equipment Work (Action) Registration & Edit Modal -->
   <div class="modal-backdrop" id="eq-work-modal">
-    <div class="modal-dialog" style="max-width: 840px; width: 92vw; max-height: 92vh;">
+    <div class="modal-dialog" style="max-width: 1020px; width: 94vw; max-height: 92vh;">
       <div class="modal-header">
         <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
           <span>🛠️</span>
@@ -4580,7 +4580,7 @@
 
   <!-- 3. Equipment Status & Quick Location Modal -->
   <div class="modal-backdrop" id="eq-status-modal">
-    <div class="modal-dialog" style="max-width: 840px; width: 92vw; max-height: 92vh;">
+    <div class="modal-dialog" style="max-width: 900px; width: 94vw; max-height: 92vh;">
       <div class="modal-header">
         <div class="modal-title"><span>🔄</span> 장비 상태·배치지점 및 보관위치 변경</div>
         <button class="modal-close" onclick="window.equipmentManager.closeStatusModal()">✕</button>
@@ -4646,7 +4646,7 @@
 
   <!-- 3-1. Equipment Full Detail Edit Modal (예비품/보관품/수리품/운영장비 통합 정보 수정) -->
   <div class="modal-backdrop" id="eq-edit-modal">
-    <div class="modal-dialog" style="max-width: 840px; width: 92vw; max-height: 92vh;">
+    <div class="modal-dialog" style="max-width: 1000px; width: 94vw; max-height: 92vh;">
       <div class="modal-header">
         <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
           <span>✏️</span>
@@ -4824,7 +4824,7 @@
 
   <!-- 4. Equipment Repair Modal -->
   <div class="modal-backdrop" id="eq-repair-modal">
-    <div class="modal-dialog" style="max-width: 840px; width: 92vw; max-height: 92vh;">
+    <div class="modal-dialog" style="max-width: 900px; width: 94vw; max-height: 92vh;">
       <div class="modal-header">
         <div class="modal-title"><span>🛠️</span> 장비 수리 진행단계 관리</div>
         <button class="modal-close" onclick="window.equipmentManager.closeRepairModal()">✕</button>
@@ -4865,7 +4865,7 @@
 
   <!-- 5. Equipment Calibration History Modal (장비 검정 이력 누적 대장 및 새 검정 등록) -->
   <div class="modal-backdrop" id="eq-calib-modal">
-    <div class="modal-dialog" style="max-width: 900px; width: 94vw; max-height: 94vh;">
+    <div class="modal-dialog" style="max-width: 1080px; width: 95vw; max-height: 94vh;">
       <div class="modal-header">
         <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
           <span>🎯</span>
@@ -5597,37 +5597,36 @@
             <button type="button" class="btn btn-outline btn-sm" id="occ-hist-sort-toggle-btn" onclick="window.occupancyManager.toggleHistorySortDir()" style="border-color:#93c5fd; color:#1e40af; background:#eff6ff; font-weight:700;">정렬: 최신순 ▼</button>
             <span id="occ-hist-total-badge" style="font-size:0.8rem; font-weight:700; color:#1e40af; margin-left:6px;">총 0건</span>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.toggleAddHistoryForm()">➕ 과거이력 직접 추가</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.occupancyManager.openHistoryFormModal(null, 'modal')">➕ 과거이력 직접 추가</button>
         </div>
 
-        <!-- Inline Add / Edit History Form -->
-        <form id="occ-hist-add-form" onsubmit="window.occupancyManager.submitHistoryForm(event)" style="display:none; background:#ffffff; border:1px solid #93c5fd; border-radius:10px; padding:12px; margin-bottom:12px;">
-          <input type="hidden" id="occ-hist-edit-id" value="">
-          <div id="occ-hist-form-title" style="font-weight:800; color:#1e3a8a; font-size:0.84rem; margin-bottom:8px;">➕ 신규 점용이력 추가</div>
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px;">
-            <select id="occ-hist-add-type" class="form-select"><option value="하천점용">하천점용</option><option value="도로점용">도로점용</option></select>
-            <input type="text" id="occ-hist-add-date" class="form-input" placeholder="발급·승계일자 (YYYY-MM-DD)" required>
-            <input type="text" id="occ-hist-add-htype" class="form-input" placeholder="이력유형 (예: 연장허가)">
-            <input type="text" id="occ-hist-add-branch" class="form-input" placeholder="허가브랜치 (기본)">
-            <input type="text" id="occ-hist-add-pno" class="form-input" placeholder="허가번호">
-            <input type="text" id="occ-hist-add-period" class="form-input" placeholder="점용기간 (YYYY-MM-DD ~ YYYY-MM-DD)">
-            <input type="text" id="occ-hist-add-agency" class="form-input" placeholder="허가기관">
-            <input type="text" id="occ-hist-add-holder" class="form-input" placeholder="피허가자(명의)">
-            <input type="text" id="occ-hist-add-area" class="form-input" placeholder="점용면적 (예: 33.9㎡)">
-            <input type="text" id="occ-hist-add-content" class="form-input" placeholder="허가내용(점용목적)" style="grid-column: 1 / -1;">
-            <input type="text" id="occ-hist-add-note" class="form-input" placeholder="비고 / 문서참고 경로" style="grid-column: 1 / -1;">
-          </div>
-          <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px;">
-            <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeHistoryForm()">취소</button>
-            <button type="submit" id="occ-hist-submit-btn" class="btn btn-primary btn-sm">저장</button>
-          </div>
-        </form>
-
+        <datalist id="occ-hist-agency-list"></datalist>
         <div id="occ-hist-list-container"></div>
       </div>
       <div class="modal-footer" style="justify-content:flex-end;">
         <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeHistoryModal()">닫기</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 4. Station Historical Occupancy Create / Edit Popup Modal -->
+  <div class="modal-backdrop" id="occupancy-history-form-modal" style="z-index: 12800;">
+    <div class="modal-dialog" style="max-width: 740px; width: 94vw;">
+      <div class="modal-header">
+        <div class="modal-title" id="occ-hist-form-title">➕ 신규 점용이력 추가</div>
+        <button class="modal-close" onclick="window.occupancyManager.closeHistoryFormModal()">✕</button>
+      </div>
+      <form id="occ-hist-add-form" onsubmit="window.occupancyManager.submitHistoryForm(event)">
+        <input type="hidden" id="occ-hist-edit-id" value="">
+        <div class="modal-body" style="max-height: 76vh; overflow-y: auto; background:#f8fafc;">
+          <div id="occ-hist-form-station-banner" style="margin-bottom:12px; padding:8px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:0.82rem; font-weight:700; color:#1e3a8a;"></div>
+          <div id="occ-hist-form-fields"></div>
+        </div>
+        <div class="modal-footer" style="justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.occupancyManager.closeHistoryFormModal()">취소</button>
+          <button type="submit" id="occ-hist-submit-btn" class="btn btn-primary btn-sm">저장</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -5647,7 +5646,7 @@
   <script src="js/maintenance.js?v=3.7"></script>
   <script src="js/history.js?v=4.0"></script>
   <script src="js/calibration.js?v=3.7"></script>
-  <script src="js/equipment.js?v=2.2"></script>
+  <script src="js/equipment.js?v=2.5"></script>
   <script src="js/schedule.js?v=3.8"></script>
   <script src="js/errorLedger.js?v=2.5"></script>
   <script src="js/monitor.js?v=5.0"></script>
@@ -5655,8 +5654,8 @@
   <script src="js/logs.js?v=3.7"></script>
   <script src="js/timeseriesChart.js?v=4.6"></script>
   <script src="js/timeseriesMenu.js?v=4.6"></script>
-  <script src="js/modal.js?v=4.7"></script>
-  <script src="js/occupancy.js?v=1.8"></script>
+  <script src="js/modal.js?v=4.8"></script>
+  <script src="js/occupancy.js?v=2.2"></script>
   <script src="js/excel.js?v=4.4"></script>
   <script src="js/app.js?v=4.6"></script>
 </body>
