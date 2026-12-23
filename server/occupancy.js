@@ -77,7 +77,48 @@ function buildPeriodText(firstDate, expiryType, expiryDate, fallbackText = "") {
 }
 
 function computeExpiryMeta(row, todayDays) {
+  const isTemporary = row.occupancy_kind === "일시점용(연장불필요)";
   const expType = row.expiry_type || (row.expiry_date ? "DATE" : "협의·기타");
+
+  if (isTemporary) {
+    if (expType !== "DATE" || !row.expiry_date) {
+      return {
+        daysLeft: null,
+        expiryBucket: "temp_ended",
+        expiryLabel: "기간종료(일시)",
+        dDayLabel: "일시종료",
+        sortOrder: 850000
+      };
+    }
+    const expDays = parseDateDays(row.expiry_date);
+    if (expDays === null) {
+      return {
+        daysLeft: null,
+        expiryBucket: "temp_ended",
+        expiryLabel: "기간종료(일시)",
+        dDayLabel: "일시종료",
+        sortOrder: 850000
+      };
+    }
+    const daysLeft = expDays - todayDays;
+    if (daysLeft < 0) {
+      return {
+        daysLeft,
+        expiryBucket: "temp_ended",
+        expiryLabel: "기간종료(일시)",
+        dDayLabel: "일시 종료",
+        sortOrder: 860000 + Math.abs(daysLeft)
+      };
+    }
+    return {
+      daysLeft,
+      expiryBucket: "temp_active",
+      expiryLabel: "일시점용(진행)",
+      dDayLabel: daysLeft === 0 ? "일시 D-Day" : `일시 D-${daysLeft}`,
+      sortOrder: 500000 + daysLeft
+    };
+  }
+
   if (expType === "영구") {
     return {
       daysLeft: null,
@@ -211,6 +252,9 @@ class OccupancyService {
     if (filters.renewalStatus && filters.renewalStatus !== "ALL") {
       enriched = enriched.filter((r) => (r.renewal_status || "해당없음") === filters.renewalStatus);
     }
+    if (filters.occupancyKind && filters.occupancyKind !== "ALL") {
+      enriched = enriched.filter((r) => (r.occupancy_kind || "정기(연장대상)") === filters.occupancyKind);
+    }
     if (filters.hasRemarks === "true" || filters.hasRemarks === true) {
       enriched = enriched.filter((r) => r.remarks && r.remarks.trim() !== "" && r.remarks.trim() !== "-");
     }
@@ -255,6 +299,8 @@ class OccupancyService {
       year365Count: permits.filter((p) => p.expiryBucket === "year_365").length,
       permanentCount: permits.filter((p) => p.expiryBucket === "permanent").length,
       consultationCount: permits.filter((p) => p.expiryBucket === "consultation").length,
+      tempActiveCount: permits.filter((p) => p.expiryBucket === "temp_active").length,
+      tempEndedCount: permits.filter((p) => p.expiryBucket === "temp_ended").length,
       inProgressRenewalCount: permits.filter((p) => ["연장준비", "연장신청중", "변경신청중"].includes(p.renewal_status)).length
     };
 
@@ -286,6 +332,7 @@ class OccupancyService {
 
     const yearMap = new Map();
     for (const p of permits) {
+      if (p.occupancy_kind === "일시점용(연장불필요)") continue;
       if (p.expiry_type === "DATE" && p.expiry_date && /^\d{4}/.test(p.expiry_date)) {
         const y = p.expiry_date.slice(0, 4);
         if (!yearMap.has(y)) yearMap.set(y, { year: y, river: 0, road: 0, total: 0 });
@@ -384,8 +431,8 @@ class OccupancyService {
         permit_no, prev_permit_no, permit_agency, applicant_agency,
         period_text, first_permit_date, expiry_type, expiry_date,
         area_sqm, purpose, succession_status, succession_date,
-        remarks, verify_memo, history_summary, renewal_status, renewal_memo, updated_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        remarks, verify_memo, history_summary, renewal_status, renewal_memo, occupancy_kind, updated_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       Number(data.seq_no) || nextSeq,
       permitType,
@@ -414,6 +461,7 @@ class OccupancyService {
       String(data.history_summary || "").trim(),
       String(data.renewal_status || "해당없음").trim(),
       String(data.renewal_memo || "").trim(),
+      data.occupancy_kind === "일시점용(연장불필요)" ? "일시점용(연장불필요)" : "정기(연장대상)",
       user ? `${user.name}(${user.username})` : "system"
     ]);
 
@@ -471,7 +519,7 @@ class OccupancyService {
         permit_no = ?, prev_permit_no = ?, permit_agency = ?, applicant_agency = ?,
         period_text = ?, first_permit_date = ?, expiry_type = ?, expiry_date = ?,
         area_sqm = ?, purpose = ?, succession_status = ?, succession_date = ?,
-        remarks = ?, verify_memo = ?, renewal_status = ?, renewal_memo = ?,
+        remarks = ?, verify_memo = ?, renewal_status = ?, renewal_memo = ?, occupancy_kind = ?,
         updated_by = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `, [
@@ -500,6 +548,9 @@ class OccupancyService {
       data.verify_memo !== undefined ? String(data.verify_memo).trim() : existing.verify_memo,
       data.renewal_status !== undefined ? String(data.renewal_status).trim() : existing.renewal_status,
       data.renewal_memo !== undefined ? String(data.renewal_memo).trim() : existing.renewal_memo,
+      data.occupancy_kind !== undefined
+        ? (data.occupancy_kind === "일시점용(연장불필요)" ? "일시점용(연장불필요)" : "정기(연장대상)")
+        : (existing.occupancy_kind || "정기(연장대상)"),
       user ? `${user.name}(${user.username})` : "system",
       id
     ]);
@@ -514,6 +565,34 @@ class OccupancyService {
     await dbRun("DELETE FROM occupancy_permits WHERE id = ?", [id]);
     await dbService.syncOccupancyToCloud();
     return { success: true, deleted: existing };
+  }
+
+  async archiveTemporaryPermit(id, user) {
+    const existing = await dbGet("SELECT * FROM occupancy_permits WHERE id = ?", [id]);
+    if (!existing) throw new Error("해당 점용허가 정보를 찾을 수 없습니다.");
+
+    const issueDate = existing.expiry_date || getTodayKstStr();
+    await this.addHistoryItem({
+      permit_type: existing.permit_type,
+      station_code: existing.station_code,
+      station_name: existing.station_name,
+      permit_branch: "기본",
+      history_type: "일시점용 종료(공사완료)",
+      source_ref: "HydroHub 일시점용 종료이관",
+      base_year: issueDate.slice(0, 4),
+      issue_date: issueDate,
+      permit_no: existing.permit_no || "-",
+      period_text: existing.period_text || "-",
+      permit_agency: existing.permit_agency || "-",
+      holder_name: existing.applicant_agency || "-",
+      area_text: existing.area_sqm !== null && existing.area_sqm !== undefined ? `${existing.area_sqm}㎡` : "-",
+      content: existing.purpose || "일시점용 완료 및 종료",
+      note_path: existing.remarks && existing.remarks !== "-" ? existing.remarks : "일시점용 기간 종료로 과거이력 이관"
+    }, user, false);
+
+    await dbRun("DELETE FROM occupancy_permits WHERE id = ?", [id]);
+    await dbService.syncOccupancyToCloud();
+    return { success: true, archived: existing };
   }
 
   async processRenewal(id, data, user) {
@@ -964,6 +1043,7 @@ class OccupancyService {
       { key: "expiry_date", label: "허가만료일" },
       { key: "area_sqm", label: "점용면적(㎡)", numeric: true },
       { key: "purpose", label: "점용내용" },
+      { key: "occupancy_kind", label: "점용성격" },
       { key: "renewal_status", label: "연장진행상태" },
       { key: "remarks", label: "비고" }
     ];
@@ -1006,6 +1086,7 @@ class OccupancyService {
         period_text: normStr(row.period_text) || buildPeriodText(firstDate === "-" ? "" : firstDate, expiry_type, expiry_date),
         area_sqm: areaVal,
         purpose: normStr(row.purpose),
+        occupancy_kind: normStr(row.occupancy_kind) === "일시점용(연장불필요)" ? "일시점용(연장불필요)" : "정기(연장대상)",
         renewal_status: normStr(row.renewal_status) || "해당없음",
         remarks: normStr(row.remarks) || "-"
       };
@@ -1135,7 +1216,7 @@ class OccupancyService {
             station_id = COALESCE(?, station_id), station_code = ?, station_name = ?,
             permit_no = ?, prev_permit_no = ?, permit_agency = ?, applicant_agency = ?,
             period_text = ?, first_permit_date = ?, expiry_type = ?, expiry_date = ?,
-            area_sqm = ?, purpose = ?, renewal_status = ?, remarks = ?,
+            area_sqm = ?, purpose = ?, occupancy_kind = ?, renewal_status = ?, remarks = ?,
             updated_by = ?, updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
         `, [
@@ -1143,7 +1224,7 @@ class OccupancyService {
           item.station_id, item.station_code, item.station_name,
           item.permit_no, prevPermitNo, item.permit_agency, item.applicant_agency,
           item.period_text, item.first_permit_date, item.expiry_type, item.expiry_date,
-          item.area_sqm, item.purpose, item.renewal_status || "해당없음", item.remarks || "-",
+          item.area_sqm, item.purpose, item.occupancy_kind || "정기(연장대상)", item.renewal_status || "해당없음", item.remarks || "-",
           actor, item.id
         ]);
         updatedCount++;
@@ -1158,8 +1239,8 @@ class OccupancyService {
             station_id, station_code, station_name, occupancy_year,
             permit_no, prev_permit_no, permit_agency, applicant_agency,
             period_text, first_permit_date, expiry_type, expiry_date,
-            area_sqm, purpose, renewal_status, remarks, updated_by
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            area_sqm, purpose, occupancy_kind, renewal_status, remarks, updated_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [
           nextSeq,
           item.permit_type, item.region, item.basin || item.region, item.river_grade,
@@ -1167,7 +1248,7 @@ class OccupancyService {
           item.first_permit_date && item.first_permit_date !== "-" ? item.first_permit_date.slice(0, 4) : todayStr.slice(0, 4),
           item.permit_no, item.prev_permit_no || "-", item.permit_agency, item.applicant_agency,
           item.period_text, item.first_permit_date, item.expiry_type, item.expiry_date,
-          item.area_sqm, item.purpose, item.renewal_status || "해당없음", item.remarks || "-",
+          item.area_sqm, item.purpose, item.occupancy_kind || "정기(연장대상)", item.renewal_status || "해당없음", item.remarks || "-",
           actor
         ]);
 

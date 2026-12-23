@@ -1829,6 +1829,16 @@ router.post("/occupancy/permits/:id/renewal", verifyToken, async (req, res) => {
   }
 });
 
+router.post("/occupancy/permits/:id/archive-temp", verifyToken, async (req, res) => {
+  try {
+    const result = await occupancyService.archiveTemporaryPermit(req.params.id, req.user);
+    logActivity(req.user, "일시점용종료이관", `${result.archived?.station_name || ""}`, `${result.archived?.permit_no || ""} (${result.archived?.period_text || ""}) 과거이력 이관`, req.ip);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
 router.post("/occupancy/history", verifyToken, async (req, res) => {
   try {
     const result = await occupancyService.addHistoryItem(req.body, req.user);

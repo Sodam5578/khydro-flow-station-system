@@ -3026,6 +3026,8 @@
                     <option value="normal">정상 (1년 이상)</option>
                     <option value="permanent">영구 점용</option>
                     <option value="consultation">협의·기타</option>
+                    <option value="temp_active">일시점용 (진행)</option>
+                    <option value="temp_ended">기간종료 (일시)</option>
                   </select>
                   <select id="occ-filter-renewal" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('expiry')">
                     <option value="ALL">연장상태 전체</option>
@@ -3037,6 +3039,9 @@
                   </select>
                   <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; font-weight:600; color:#334155; cursor:pointer; padding:4px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px;">
                     <input type="checkbox" id="occ-filter-remarks" onchange="window.occupancyManager.onFilterChange('expiry')"> 특이사항(비고) 있음
+                  </label>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; font-weight:600; color:#0369a1; cursor:pointer; padding:4px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px;" title="보수공사 등 연장이 불필요한 순수 일시점용 건을 함께 표시합니다">
+                    <input type="checkbox" id="occ-filter-include-temp" onchange="window.occupancyManager.onIncludeTempChange()"> 일시점용(연장불필요) 포함
                   </label>
                   <select id="occ-filter-sort" class="form-select" style="width:auto; font-size:0.8rem; font-weight:700; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onchange="window.occupancyManager.onSortSelectChange('expiry')">
                     <option value="expiry:asc">정렬: 만료 임박순 (경과 포함 ▲)</option>
@@ -3118,6 +3123,13 @@
                     <option value="normal">정상 (1년 이상)</option>
                     <option value="permanent">영구 점용</option>
                     <option value="consultation">협의·기타</option>
+                    <option value="temp_active">일시점용 (진행)</option>
+                    <option value="temp_ended">기간종료 (일시)</option>
+                  </select>
+                  <select id="occ-ledger-kind" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('ledger')">
+                    <option value="ALL">점용성격 전체</option>
+                    <option value="정기(연장대상)">정기 (연장대상)</option>
+                    <option value="일시점용(연장불필요)">일시점용 (연장불필요)</option>
                   </select>
                   <select id="occ-ledger-renewal" class="form-select" style="width:auto; font-size:0.8rem;" onchange="window.occupancyManager.onFilterChange('ledger')">
                     <option value="ALL">연장상태 전체</option>
@@ -5398,6 +5410,13 @@
               <input type="date" id="occ-form-succession-date" class="form-input">
             </div>
             <div>
+              <label style="font-size:0.78rem; font-weight:700; color:#334155;">점용 성격 (연장 관리)</label>
+              <select id="occ-form-occupancy-kind" class="form-select">
+                <option value="정기(연장대상)">정기 점용 (연장 대상)</option>
+                <option value="일시점용(연장불필요)">일시 점용 (공사·보수 등 연장 불필요)</option>
+              </select>
+            </div>
+            <div>
               <label style="font-size:0.78rem; font-weight:700; color:#334155;">연장·변경 진행상태</label>
               <select id="occ-form-renewal-status" class="form-select">
                 <option value="해당없음">해당없음</option>
@@ -5637,7 +5656,7 @@
   <script src="js/timeseriesChart.js?v=4.6"></script>
   <script src="js/timeseriesMenu.js?v=4.6"></script>
   <script src="js/modal.js?v=4.7"></script>
-  <script src="js/occupancy.js?v=1.6"></script>
+  <script src="js/occupancy.js?v=1.7"></script>
   <script src="js/excel.js?v=4.4"></script>
   <script src="js/app.js?v=4.6"></script>
 </body>

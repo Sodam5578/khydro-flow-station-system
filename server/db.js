@@ -634,6 +634,7 @@ async function initDb() {
         history_summary TEXT DEFAULT '',
         renewal_status TEXT DEFAULT '해당없음',
         renewal_memo TEXT DEFAULT '',
+        occupancy_kind TEXT DEFAULT '정기(연장대상)',
         updated_by TEXT DEFAULT '',
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -642,6 +643,11 @@ async function initDb() {
     sqliteDb.run(`CREATE INDEX IF NOT EXISTS idx_occ_permits_code ON occupancy_permits(station_code)`);
     sqliteDb.run(`CREATE INDEX IF NOT EXISTS idx_occ_permits_type ON occupancy_permits(permit_type)`);
     sqliteDb.run(`CREATE INDEX IF NOT EXISTS idx_occ_permits_expiry ON occupancy_permits(expiry_date)`);
+    sqliteDb.all("PRAGMA table_info(occupancy_permits)", [], (err, cols) => {
+      if (!err && Array.isArray(cols) && !cols.some(c => c.name === "occupancy_kind")) {
+        sqliteDb.run("ALTER TABLE occupancy_permits ADD COLUMN occupancy_kind TEXT DEFAULT '정기(연장대상)'");
+      }
+    });
 
     sqliteDb.run(`
       CREATE TABLE IF NOT EXISTS occupancy_permit_history (
@@ -2928,9 +2934,9 @@ const dbService = {
                     permit_no, prev_permit_no, permit_agency, applicant_agency,
                     period_text, first_permit_date, expiry_type, expiry_date,
                     area_sqm, purpose, succession_status, succession_date,
-                    remarks, verify_memo, history_summary, renewal_status, renewal_memo,
+                    remarks, verify_memo, history_summary, renewal_status, renewal_memo, occupancy_kind,
                     updated_by, created_at, updated_at
-                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `);
                 for (const p of cloudPermits) {
                   pStmt.run(
@@ -2940,6 +2946,7 @@ const dbService = {
                     p.period_text || "-", p.first_permit_date || "", p.expiry_type || "DATE", p.expiry_date || "",
                     p.area_sqm ?? null, p.purpose || "", p.succession_status || "", p.succession_date || "",
                     p.remarks || "-", p.verify_memo || "-", p.history_summary || "", p.renewal_status || "해당없음", p.renewal_memo || "",
+                    p.occupancy_kind || "정기(연장대상)",
                     p.updated_by || "cloud-hydrate", p.created_at || new Date().toISOString(), p.updated_at || new Date().toISOString()
                   );
                 }

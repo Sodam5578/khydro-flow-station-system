@@ -20,6 +20,8 @@ class OccupancyManager {
       applicant: "ALL",
       expiryBucket: "ALL",
       renewalStatus: "ALL",
+      occupancyKind: "ALL",
+      includeTempInExpiry: false,
       hasRemarks: false,
       search: ""
     };
@@ -178,6 +180,10 @@ class OccupancyManager {
       if (e1) e1.value = val;
       if (e2) e2.value = val;
     }
+    const kindSel = document.getElementById("occ-ledger-kind");
+    if (kindSel) kindSel.value = this.filters.occupancyKind || "ALL";
+    const incTempEl = document.getElementById("occ-filter-include-temp");
+    if (incTempEl) incTempEl.checked = Boolean(this.filters.includeTempInExpiry);
     ["occ-filter-remarks", "occ-ledger-remarks"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.checked = Boolean(this.filters.hasRemarks);
@@ -195,9 +201,17 @@ class OccupancyManager {
     this.filters.applicant = document.getElementById(`${p}-applicant`)?.value || "ALL";
     this.filters.expiryBucket = document.getElementById(`${p}-expiry`)?.value || "ALL";
     this.filters.renewalStatus = document.getElementById(`${p}-renewal`)?.value || "ALL";
+    if (sourcePrefix === "ledger") {
+      this.filters.occupancyKind = document.getElementById("occ-ledger-kind")?.value || "ALL";
+    }
     this.filters.hasRemarks = Boolean(document.getElementById(`${p}-remarks`)?.checked);
     this.filters.search = document.getElementById(`${p}-search`)?.value || "";
     this.syncFilterInputs();
+    this.renderActiveList();
+  }
+
+  onIncludeTempChange() {
+    this.filters.includeTempInExpiry = Boolean(document.getElementById("occ-filter-include-temp")?.checked);
     this.renderActiveList();
   }
 
@@ -209,6 +223,8 @@ class OccupancyManager {
       applicant: "ALL",
       expiryBucket: "ALL",
       renewalStatus: "ALL",
+      occupancyKind: "ALL",
+      includeTempInExpiry: false,
       hasRemarks: false,
       search: ""
     };
@@ -294,9 +310,16 @@ class OccupancyManager {
     this.renderActiveList();
   }
 
-  getFilteredPermits() {
+  getFilteredPermits(forExpiryFocus = false) {
     let list = [...this.permits];
     const f = this.filters;
+    if (forExpiryFocus) {
+      if (!f.includeTempInExpiry && f.expiryBucket !== "temp_active" && f.expiryBucket !== "temp_ended") {
+        list = list.filter((r) => r.occupancy_kind !== "일시점용(연장불필요)");
+      }
+    } else if (f.occupancyKind && f.occupancyKind !== "ALL") {
+      list = list.filter((r) => (r.occupancy_kind || "정기(연장대상)") === f.occupancyKind);
+    }
     if (f.permitType !== "ALL") list = list.filter((r) => r.permit_type === f.permitType);
     if (f.region !== "ALL") list = list.filter((r) => r.region === f.region);
     if (f.applicant !== "ALL") list = list.filter((r) => (r.applicant_agency || "-") === f.applicant);
@@ -534,7 +557,9 @@ class OccupancyManager {
       year_365: "background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd;",
       normal: "background:#f8fafc; color:#334155; border:1px solid #cbd5e1;",
       permanent: "background:#ecfdf5; color:#047857; border:1px solid #6ee7b7;",
-      consultation: "background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;"
+      consultation: "background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;",
+      temp_active: "background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;",
+      temp_ended: "background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;"
     };
     const st = styles[p.expiryBucket] || styles.normal;
     return `<span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.73rem; font-weight:800; white-space:nowrap; ${st}">${this.esc(p.dDayLabel)}</span>`;
@@ -753,15 +778,17 @@ class OccupancyManager {
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span style="background:${isRiver ? "#1d4ed8" : "#b45309"}; color:#ffffff; padding:2px 7px; border-radius:5px; font-size:0.7rem; font-weight:800;">★ 최신 현행</span>
               <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-weight:700;">${this.esc(p.permit_type)}</span>
+              ${p.occupancy_kind === "일시점용(연장불필요)" ? `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:2px 7px; border-radius:999px; font-size:0.7rem; font-weight:800;">일시점용·연장불필요</span>` : ""}
               ${this.renderDDayBadge(p)}
               ${this.renderRenewalBadge(p.renewal_status)}
               <b style="color:#0f172a; font-size:0.9rem;">${this.esc(p.permit_no || "-")}</b>
               ${p.prev_permit_no && p.prev_permit_no !== "-" ? `<span style="font-size:0.73rem; color:#64748b; background:#f1f5f9; padding:1px 6px; border-radius:4px;">직전허가: ${this.esc(p.prev_permit_no)}</span>` : ""}
             </div>
             <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              ${p.occupancy_kind === "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦 종료·이력이관</button>` : ""}
               <button type="button" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:3px 8px;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄 연장/변경</button>
               <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
-              ${p.expiry_type === "DATE" && p.expiry_date ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; color:#047857; border-color:#a7f3d0; background:#ecfdf5;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})">📅 일정등록</button>` : ""}
+              ${p.expiry_type === "DATE" && p.expiry_date && p.occupancy_kind !== "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:3px 8px; color:#047857; border-color:#a7f3d0; background:#ecfdf5;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})">📅 일정등록</button>` : ""}
             </div>
           </div>
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:4px 14px; font-size:0.79rem; color:#334155;">
@@ -1043,6 +1070,10 @@ class OccupancyManager {
       const typeBadge = p.permit_type === "하천점용"
         ? `<span class="badge badge-blue" style="font-size:0.72rem;">하천</span>`
         : `<span class="badge badge-amber" style="font-size:0.72rem;">도로</span>`;
+      const isTemp = p.occupancy_kind === "일시점용(연장불필요)";
+      const tempBadge = isTemp
+        ? `<div style="margin-top:3px;"><span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:1px 5px; border-radius:4px; font-size:0.66rem; font-weight:700;">일시점용</span></div>`
+        : "";
       const prevNo = p.prev_permit_no && p.prev_permit_no !== "-"
         ? `<div style="font-size:0.7rem; color:#64748b;">(전) ${this.esc(p.prev_permit_no)}</div>`
         : "";
@@ -1053,7 +1084,7 @@ class OccupancyManager {
       return `
         <tr>
           <td style="text-align:center;">${this.renderDDayBadge(p)}</td>
-          <td style="text-align:center;">${typeBadge}</td>
+          <td style="text-align:center;">${typeBadge}${tempBadge}</td>
           <td style="text-align:center; font-weight:600; color:#334155;">${this.esc(p.region)}</td>
           <td>
             <div style="font-weight:700; color:#0f172a; cursor:pointer; text-decoration:underline; text-decoration-color:#cbd5e1;" onclick="window.occupancyManager.openStationDetailFromList('${this.esc(p.station_code)}')">
@@ -1077,10 +1108,11 @@ class OccupancyManager {
           <td>${this.renderRemarksHtml(p.remarks, true)}</td>
           <td style="text-align:center; white-space:nowrap;">
             <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
+              ${isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦 이력이관</button>` : ""}
               <button class="btn btn-primary btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openRenewalModal(${p.id})" title="연장·변경 신청상태 기록 또는 갱신 완료 처리">🔄 연장/변경</button>
               <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', '${this.esc(p.permit_type)}')" title="해당 지점의 과거 점용이력 연대기 전체 보기">📜 이력(${p.historyCount})</button>
               <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openFormModal(${p.id})" title="점용 내용 직접 수정">✏️</button>
-              ${p.expiry_type === "DATE" && p.expiry_date ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#047857; border-color:#a7f3d0; background:#ecfdf5;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})" title="업무·점검 일정에 만료 60일 전 연장신청 일정 등록">📅</button>` : ""}
+              ${p.expiry_type === "DATE" && p.expiry_date && !isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#047857; border-color:#a7f3d0; background:#ecfdf5;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})" title="업무·점검 일정에 만료 60일 전 연장신청 일정 등록">📅</button>` : ""}
             </div>
           </td>
         </tr>
@@ -1105,11 +1137,15 @@ class OccupancyManager {
       const typeBadge = p.permit_type === "하천점용"
         ? `<span class="badge badge-blue" style="font-size:0.71rem;">하천점용</span>`
         : `<span class="badge badge-amber" style="font-size:0.71rem;">도로점용</span>`;
+      const isTemp = p.occupancy_kind === "일시점용(연장불필요)";
+      const tempBadge = isTemp
+        ? `<div style="margin-top:3px;"><span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:1px 5px; border-radius:4px; font-size:0.66rem; font-weight:700;">일시점용</span></div>`
+        : "";
       const areaStr = p.area_sqm !== null && p.area_sqm !== undefined && p.area_sqm !== "" ? `${Number(p.area_sqm).toLocaleString()}㎡` : "-";
       return `
         <tr>
           <td style="text-align:center; color:#64748b;">${idx + 1}</td>
-          <td style="text-align:center;">${typeBadge}</td>
+          <td style="text-align:center;">${typeBadge}${tempBadge}</td>
           <td style="text-align:center;">${this.esc(p.region)}</td>
           <td>
             <div style="font-weight:700; color:#0f172a; cursor:pointer; text-decoration:underline; text-decoration-color:#cbd5e1;" onclick="window.occupancyManager.openStationDetailFromList('${this.esc(p.station_code)}')">
@@ -1132,6 +1168,7 @@ class OccupancyManager {
           <td>${this.renderRemarksHtml(p.remarks, true)}</td>
           <td style="text-align:center; white-space:nowrap;">
             <div style="display:flex; gap:4px; justify-content:center;">
+              ${isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦</button>` : ""}
               <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', 'ALL')">📜 이력(${p.stationHistoryTotal})</button>
               <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
               <button class="btn btn-primary btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄</button>
@@ -1198,12 +1235,14 @@ class OccupancyManager {
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span class="badge ${isRiver ? "badge-blue" : "badge-amber"}" style="font-weight:700;">${this.esc(p.permit_type)}</span>
+                  ${p.occupancy_kind === "일시점용(연장불필요)" ? `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:1px 7px; border-radius:999px; font-size:0.69rem; font-weight:800;">일시점용·연장불필요</span>` : ""}
                   ${this.renderDDayBadge(p)}
                   ${this.renderRenewalBadge(p.renewal_status)}
                   <b style="color:#0f172a; font-size:0.86rem;">${this.esc(p.permit_no || "-")}</b>
                   ${p.prev_permit_no && p.prev_permit_no !== "-" ? `<span style="font-size:0.73rem; color:#64748b;">(변경전: ${this.esc(p.prev_permit_no)})</span>` : ""}
                 </div>
                 <div style="display:flex; gap:5px;">
+                  ${p.occupancy_kind === "일시점용(연장불필요)" ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:2px 8px; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})">📦 종료·이력이관</button>` : ""}
                   <button type="button" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:2px 8px;" onclick="window.occupancyManager.openRenewalModal(${p.id})">🔄 연장/변경</button>
                   <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem; padding:2px 8px;" onclick="window.occupancyManager.openFormModal(${p.id})">✏️ 수정</button>
                 </div>
@@ -1313,6 +1352,7 @@ class OccupancyManager {
       setVal("occ-form-purpose", existing.purpose || "");
       setVal("occ-form-succession-status", existing.succession_status || "");
       setVal("occ-form-succession-date", existing.succession_date || "");
+      setVal("occ-form-occupancy-kind", existing.occupancy_kind || "정기(연장대상)");
       setVal("occ-form-renewal-status", existing.renewal_status || "해당없음");
       setVal("occ-form-renewal-memo", existing.renewal_memo || "");
       setVal("occ-form-remarks", existing.remarks && existing.remarks !== "-" ? existing.remarks : "");
@@ -1339,6 +1379,7 @@ class OccupancyManager {
       setVal("occ-form-purpose", "자동유량측정시설 설치");
       setVal("occ-form-succession-status", "당초 통제소명의");
       setVal("occ-form-succession-date", "");
+      setVal("occ-form-occupancy-kind", "정기(연장대상)");
       setVal("occ-form-renewal-status", "해당없음");
       setVal("occ-form-renewal-memo", "");
       setVal("occ-form-remarks", "");
@@ -1381,6 +1422,7 @@ class OccupancyManager {
       purpose: document.getElementById("occ-form-purpose").value.trim(),
       succession_status: document.getElementById("occ-form-succession-status").value.trim(),
       succession_date: document.getElementById("occ-form-succession-date").value,
+      occupancy_kind: document.getElementById("occ-form-occupancy-kind")?.value || "정기(연장대상)",
       renewal_status: document.getElementById("occ-form-renewal-status").value,
       renewal_memo: document.getElementById("occ-form-renewal-memo").value.trim(),
       remarks: document.getElementById("occ-form-remarks").value.trim() || "-",
@@ -1421,6 +1463,22 @@ class OccupancyManager {
       this._refreshOpenStationDetailModal();
     } catch (err) {
       alert(`삭제 실패: ${err.message}`);
+    }
+  }
+
+  async archiveTemporaryPermit(id) {
+    const p = this.permits.find((x) => Number(x.id) === Number(id));
+    if (!p) return;
+    const msg = `[${p.station_name} / ${p.permit_type} (${p.permit_no || "-"})]\n일시점용 기간 종료에 따라 현행 연장관리 목록에서 제외하고 과거 점용이력으로 이관하시겠습니까?`;
+    if (!confirm(msg)) return;
+    try {
+      await this._api(`/occupancy/permits/${id}/archive-temp`, { method: "POST" });
+      if (window.app?.showToast) window.app.showToast("일시점용 건을 과거이력으로 이관했습니다.", "success");
+      await this.loadData();
+      if (this.selectedStationCode) this.loadAndRenderSelectedStationDetail(this.selectedStationCode);
+      this._refreshOpenStationDetailModal();
+    } catch (err) {
+      alert(`이력 이관 실패: ${err.message}`);
     }
   }
 
@@ -1879,9 +1937,9 @@ class OccupancyManager {
       const permitHeaders = [
         "순번", "권역명", "관측소코드", "점용허가번호", "하천명", "지점명",
         "허가기관", "점용기간", "최초허가일", "허가만료일", "신청기관",
-        "점용면적(㎡)", "점용내용", "연장진행상태", "비고", "허가번호 변경", "점용ID"
+        "점용면적(㎡)", "점용내용", "연장진행상태", "점용성격", "비고", "허가번호 변경", "점용ID"
       ];
-      const permitColWidths = [6, 9, 12, 24, 17, 20, 32, 25, 13, 13, 19, 13, 24, 14, 40, 20, 10];
+      const permitColWidths = [6, 9, 12, 24, 17, 20, 32, 25, 13, 13, 19, 13, 24, 14, 18, 40, 20, 10];
 
       ["하천점용", "도로점용"].forEach((pType) => {
         const list = permits.filter((p) => p.permit_type === pType);
@@ -1902,6 +1960,7 @@ class OccupancyManager {
             p.area_sqm !== null && p.area_sqm !== undefined ? p.area_sqm : "",
             p.purpose || "",
             p.renewal_status || "해당없음",
+            p.occupancy_kind || "정기(연장대상)",
             p.remarks || "-",
             p.prev_permit_no || "-",
             p.id
@@ -2093,6 +2152,7 @@ class OccupancyManager {
             succession_date: this._excelDateToIso(r["승계완료일"]),
             remarks: String(r["비고"] || "-").trim(),
             verify_memo: String(r["검증메모(내부확인용)"] || "-").trim(),
+            occupancy_kind: String(r["점용성격"] || "").trim() || "정기(연장대상)",
             renewal_status: String(r["연장진행상태"] || "").trim(),
             history_summary: String(r["과거이력_요약(연대기)"] || "").trim()
           });
