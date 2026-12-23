@@ -758,8 +758,9 @@ body {
   padding: 1.25rem 1.5rem;
   border-bottom: 1px solid var(--border-color);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .modal-title {
@@ -768,7 +769,10 @@ body {
   color: var(--text-main);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
 }
 
 .modal-close {
@@ -779,6 +783,7 @@ body {
   color: var(--text-light);
   padding: 0.25rem;
   border-radius: var(--radius-sm);
+  flex-shrink: 0;
 }
 
 .modal-close:hover {
@@ -1329,6 +1334,10 @@ textarea.form-input,
     padding: 0.85rem 1rem !important;
   }
 
+  .modal-title {
+    font-size: 1rem !important;
+  }
+
   .modal-body {
     max-height: 75vh;
     overflow-y: auto;
@@ -1347,6 +1356,47 @@ textarea.form-input,
   #view-settings .form-grid {
     grid-template-columns: 1fr !important;
     gap: 0.65rem !important;
+  }
+
+  .modal-dialog .form-group.full-width {
+    grid-column: 1 / -1 !important;
+  }
+
+  /* Mobile Responsive Detail Table: stack 4-column key/value cells into clean vertical rows */
+  .detail-table,
+  .detail-table tbody,
+  .detail-table tr {
+    display: block;
+    width: 100%;
+  }
+
+  .detail-table th,
+  .detail-table td {
+    display: block;
+    width: 100% !important;
+    box-sizing: border-box;
+    white-space: normal !important;
+    word-break: keep-all;
+  }
+
+  .detail-table th {
+    padding: 0.42rem 0.65rem;
+    font-size: 0.75rem;
+    border-bottom: none;
+  }
+
+  .detail-table td {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.84rem;
+  }
+
+  .occ-hist-form-grid,
+  #eq-edit-modal .modal-body div[style*="grid-template-columns"],
+  #eq-add-modal .modal-body div[style*="grid-template-columns"],
+  #eq-repair-modal .modal-body div[style*="grid-template-columns"],
+  #occupancy-form-modal .modal-body div[style*="grid-template-columns"],
+  #occupancy-renewal-modal .modal-body div[style*="grid-template-columns"] {
+    grid-template-columns: 1fr !important;
   }
 }
 

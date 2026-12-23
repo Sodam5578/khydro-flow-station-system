@@ -90,8 +90,7 @@
 
 .leaflet-popup-content {
   margin: 0;
-  min-width: 310px;
-  max-width: 360px;
+  width: clamp(275px, 84vw, 390px) !important;
   font-family: "Pretendard", sans-serif;
 }
 
@@ -113,15 +112,19 @@
 .popup-title {
   font-size: 0.95rem;
   font-weight: 700;
-  margin-bottom: 0.15rem;
+  margin-bottom: 0.2rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .popup-subtitle {
   font-size: 0.75rem;
-  opacity: 0.9;
+  opacity: 0.92;
+  word-break: keep-all;
+  line-height: 1.35;
 }
 
 .popup-body {
@@ -136,21 +139,53 @@
 .popup-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .popup-row-label {
   color: #64748b;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.popup-row-val {
+  text-align: right;
+  word-break: keep-all;
+  line-height: 1.4;
+  min-width: 0;
+  flex: 1;
 }
 
 .popup-footer {
-  padding: 0.65rem 1rem;
+  padding: 0.65rem 0.9rem;
   background-color: #f8fafc;
   border-top: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.popup-footer .btn {
+  width: 100%;
+  justify-content: center;
+  white-space: nowrap;
+  padding: 5px 8px;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 480px) {
+  .popup-header {
+    padding: 0.75rem 0.85rem;
+  }
+  .popup-body {
+    padding: 0.75rem 0.85rem;
+    font-size: 0.77rem;
+  }
+  .popup-footer {
+    padding: 0.55rem 0.8rem;
+  }
 }
 
 /* Real-time Monitor Abnormal Pin & Pulse Animation (Top Layer - Slightly Larger, GPU-accelerated) */

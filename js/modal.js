@@ -138,20 +138,20 @@ class ModalManager {
 
     if (modalTitle) {
       modalTitle.innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; width:100%; gap:0.5rem; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:0.5rem;">
-            <span>🌊 ${st.name || "-"}</span> 
+        <div style="display:flex; align-items:center; justify-content:space-between; width:100%; gap:0.5rem 0.75rem; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap; min-width:0;">
+            <span style="word-break:keep-all;">🌊 ${st.name || "-"}</span> 
             <span class="badge badge-blue">${st.region || "-"}권역</span>
             ${isDual ? `<span class="badge badge-purple" style="font-weight:700;">⚡ EWSV+ADVM 이중화</span>` : ""}
           </div>
           <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" style="font-size:0.75rem; padding:4px 10px; background:#eff6ff; color:#1e40af; border-color:#93c5fd; font-weight:700;" onclick="window.equipmentManager.navigateToStation(${st.id}, '${(st.name || '').replace(/'/g, "\\'")}', 'devices');" title="장비 관리 지점별 현황(실물 장비 목록 및 조치·수리이력)으로 이동">
+            <button class="btn btn-outline btn-sm" style="font-size:0.75rem; padding:4px 10px; background:#eff6ff; color:#1e40af; border-color:#93c5fd; font-weight:700; white-space:nowrap;" onclick="window.equipmentManager.navigateToStation(${st.id}, '${(st.name || '').replace(/'/g, "\\'")}', 'devices');" title="장비 관리 지점별 현황(실물 장비 목록 및 조치·수리이력)으로 이동">
               🛠️ 장비 목록·이력
             </button>
-            <button class="btn btn-primary btn-sm" style="font-size:0.75rem; padding:4px 10px; background:#0284c7; border-color:#0284c7;" onclick="window.modalManager.closeDetail(); window.timeSeriesMenuManager.openForStation('${st.code || st.id}');">
+            <button class="btn btn-primary btn-sm" style="font-size:0.75rem; padding:4px 10px; background:#0284c7; border-color:#0284c7; white-space:nowrap;" onclick="window.modalManager.closeDetail(); window.timeSeriesMenuManager.openForStation('${st.code || st.id}');">
               📈 실시간 관측자료 분석
             </button>
-            <button class="btn btn-outline btn-sm" style="font-size:0.75rem; padding:4px 10px; background:#ffffff;" onclick="window.waterLevelManager.openModal('${st.code || st.id}')">
+            <button class="btn btn-outline btn-sm" style="font-size:0.75rem; padding:4px 10px; background:#ffffff; white-space:nowrap;" onclick="window.waterLevelManager.openModal('${st.code || st.id}')">
               📊 수위비교
             </button>
           </div>
@@ -176,8 +176,6 @@ class ModalManager {
 
     const modal = document.getElementById("detail-modal");
     if (modal) {
-      const dialog = modal.querySelector(".modal-dialog");
-      if (dialog) dialog.style.maxWidth = "920px";
       modal.classList.add("active");
     }
 
@@ -317,17 +315,17 @@ class ModalManager {
             const safeName = (t.rawName || t.name).replace(/'/g, "\\'");
 
             return `
-              <div class="task-item-row ${t.isDone ? "done" : ""}">
-                <div style="display:flex; align-items:center; gap:0.5rem;">
+              <div class="task-item-row ${t.isDone ? "done" : ""}" style="flex-wrap:wrap; gap:6px;">
+                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; min-width:0; flex:1 1 200px;">
                   <input type="checkbox" id="chk-${st.id}-${t.key}" ${t.isDone ? "checked" : ""} 
                          onchange="window.modalManager.toggleTask(${st.id}, '${t.key}', this.checked, '${safeName}')" 
-                         style="width:16px; height:16px; cursor:pointer; accent-color:#059669;">
-                  <label for="chk-${st.id}-${t.key}" class="task-name" style="font-size:0.85rem; font-weight:600; cursor:pointer; user-select:none;">
+                         style="width:16px; height:16px; flex-shrink:0; cursor:pointer; accent-color:#059669;">
+                  <label for="chk-${st.id}-${t.key}" class="task-name" style="font-size:0.85rem; font-weight:600; cursor:pointer; user-select:none; word-break:keep-all;">
                     <span>${t.icon}</span> <span>${t.name}</span>
                   </label>
                   ${ownerBadge}
                 </div>
-                <div>
+                <div style="flex-shrink:0;">
                   ${t.isDone ? `<span class="badge badge-green" style="font-size:0.7rem;">완료 (${t.doneDate})</span>` : `<span class="badge badge-amber" style="font-size:0.7rem;">조치대기</span>`}
                 </div>
               </div>
@@ -412,16 +410,18 @@ class ModalManager {
           <th>위치(주소)</th><td>${st.address || "-"}</td>
         </tr>
         <tr>
-          <th>경위도 (도분초)</th><td><b style="white-space:nowrap;">${st.coords?.latDMS || "-"} / ${st.coords?.lonDMS || "-"}</b></td>
-          <th>경위도 (십진수)</th><td><span style="white-space:nowrap;">${st.coords?.lat || "-"}, ${st.coords?.lon || "-"}</span></td>
+          <th>경위도 (도분초)</th><td><b style="word-break:keep-all;">${st.coords?.latDMS || "-"} / ${st.coords?.lonDMS || "-"}</b></td>
+          <th>경위도 (십진수)</th><td><span style="word-break:keep-all;">${st.coords?.lat || "-"}, ${st.coords?.lon || "-"}</span></td>
         </tr>
         <tr>
           <th>설치년도 / 개시년도</th>
           <td><span style="white-space:nowrap;">${st.installYear || "-"}년 / ${st.obsStartYear || "-"}년</span></td>
           <th>유속계 형식</th>
           <td>
-            <b>${st.gaugeType || "-"}</b> <span style="white-space:nowrap;">(EWSV:${st.ewsvCount||"-"}, ADVM:${st.advmCount||"-"})</span>
-            ${(st.ewsvWireless || st.maintenance?.ewsvWireless) ? '<span class="badge badge-cyan" style="font-weight:700; margin-left:6px;">📶 EWSV 무선지점</span>' : ""}
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px;">
+              <b>${st.gaugeType || "-"}</b> <span style="white-space:nowrap;">(EWSV:${st.ewsvCount||"-"}, ADVM:${st.advmCount||"-"})</span>
+              ${(st.ewsvWireless || st.maintenance?.ewsvWireless) ? '<span class="badge badge-cyan" style="font-weight:700;">📶 EWSV 무선지점</span>' : ""}
+            </div>
           </td>
         </tr>
         <tr>

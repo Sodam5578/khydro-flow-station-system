@@ -603,7 +603,7 @@ class GISManager {
         <div class="custom-map-popup">
           <div class="popup-header ${isAbnormal ? "abnormal" : (isDual ? "dual" : "")}" style="${popupHeaderStyle}">
             <div class="popup-title">
-              <span>${st.name || "-"}</span>
+              <span style="word-break:keep-all;">${st.name || "-"}</span>
               ${headerBadge}
             </div>
             <div class="popup-subtitle" style="${popupSubStyle}">${st.region || "-"}권역 | ${st.river || "-"}천 (코드: ${st.code || "-"})</div>
@@ -611,27 +611,27 @@ class GISManager {
           
           <div class="popup-body">
             ${warningBoxHtml}
-            <div class="popup-row" style="margin-top:4px;"><span class="popup-row-label">위치(주소):</span> <span style="font-weight:500;">${st.address || "-"}</span></div>
+            <div class="popup-row" style="margin-top:4px;"><span class="popup-row-label">위치(주소):</span> <span class="popup-row-val" style="font-weight:500;">${st.address || "-"}</span></div>
             <div class="popup-row">
               <span class="popup-row-label">유속계 형식:</span> 
-              <span><b style="color:${isDual ? "#7c3aed" : "#1d4ed8"};">${st.gaugeType || "-"}</b> ${isDual ? "(EWSV+ADVM 복합)" : ""} ${isWireless ? '<span class="badge badge-cyan" style="font-weight:700;">📶 무선</span>' : ""}</span>
+              <span class="popup-row-val"><b style="color:${isDual ? "#7c3aed" : "#1d4ed8"};">${st.gaugeType || "-"}</b> ${isDual ? "(EWSV+ADVM 복합)" : ""} ${isWireless ? '<span class="badge badge-cyan" style="font-weight:700;">📶 무선</span>' : ""}</span>
             </div>
             <div class="popup-row" style="align-items:center;">
               <span class="popup-row-label">장비 대수:</span> 
-              <span style="display:inline-flex; align-items:center; gap:6px;">
-                <span>EWSV: <b>${st.ewsvCount||"-"}대</b> / ADVM: <b>${st.advmCount||"-"}대</b></span>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:0.7rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff; font-weight:700; border-radius:4px;" onclick="window.equipmentManager.navigateToStation(${st.id}, '${safeName}', 'devices')" title="해당 관측소 장비 상세 현황으로 바로 이동">
+              <span class="popup-row-val" style="display:inline-flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:5px;">
+                <span style="white-space:nowrap;">EWSV: <b>${st.ewsvCount||"-"}대</b> / ADVM: <b>${st.advmCount||"-"}대</b></span>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:0.7rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff; font-weight:700; border-radius:4px; white-space:nowrap;" onclick="window.equipmentManager.navigateToStation(${st.id}, '${safeName}', 'devices')" title="해당 관측소 장비 상세 현황으로 바로 이동">
                   장비 상세 ➔
                 </button>
               </span>
             </div>
-            <div class="popup-row"><span class="popup-row-label">설치/개시:</span> <span>${st.installYear || "-"}년 / ${st.obsStartYear || "-"}년</span></div>
-            <div class="popup-row"><span class="popup-row-label">26년 운영여부:</span> <span>${st.isOperating2026 ? "<span class=\"badge badge-green\">운영중</span>" : "<span class=\"badge badge-gray\">미운영/대기</span>"}</span></div>
-            <div class="popup-row"><span class="popup-row-label">지정 구분:</span> <span>${st.solarInstall ? "<span class=\"badge badge-amber\">☀️ 태양광</span> " : ""}${st.floodAlert ? "<span class=\"badge badge-red\">홍수</span> " : ""}${st.droughtAlert ? "<span class=\"badge badge-amber\">갈수</span> " : ""}${st.calib2026 ? "<span class=\"badge badge-cyan\">검정</span>" : ""}${!st.solarInstall && !st.floodAlert && !st.droughtAlert && !st.calib2026 ? "-" : ""}</span></div>
+            <div class="popup-row"><span class="popup-row-label">설치/개시:</span> <span class="popup-row-val" style="white-space:nowrap;">${st.installYear || "-"}년 / ${st.obsStartYear || "-"}년</span></div>
+            <div class="popup-row" style="align-items:center;"><span class="popup-row-label">26년 운영여부:</span> <span class="popup-row-val">${st.isOperating2026 ? "<span class=\"badge badge-green\">운영중</span>" : "<span class=\"badge badge-gray\">미운영/대기</span>"}</span></div>
+            <div class="popup-row"><span class="popup-row-label">지정 구분:</span> <span class="popup-row-val" style="display:inline-flex; flex-wrap:wrap; justify-content:flex-end; gap:4px;">${st.solarInstall ? "<span class=\"badge badge-amber\">☀️ 태양광</span>" : ""}${st.floodAlert ? "<span class=\"badge badge-red\">홍수</span>" : ""}${st.droughtAlert ? "<span class=\"badge badge-amber\">갈수</span>" : ""}${st.calib2026 ? "<span class=\"badge badge-cyan\">검정</span>" : ""}${!st.solarInstall && !st.floodAlert && !st.droughtAlert && !st.calib2026 ? "-" : ""}</span></div>
           </div>
           
-          <div class="popup-footer" style="display:flex; gap:4px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
-            <button class="btn btn-outline btn-sm" onclick="window.modalManager.openDetail(${st.id})" title="지점 기본정보 및 점검현황">상세제원</button>
+          <div class="popup-footer">
+            <button class="btn btn-outline btn-sm" onclick="window.modalManager.openDetail(${st.id})" title="지점 기본정보 및 점검현황">📋 상세제원</button>
             <button class="btn btn-outline btn-sm" style="color:#0f766e; border-color:#99f6e4; background:#f0fdfa; font-weight:700;" onclick="window.monitorManager ? window.monitorManager.openStationActionHistoryModal(${st.id}, '${safeName}', '${st.code || ""}') : window.maintenanceHistoryManager.openCreateModal(${st.id})" title="이 지점의 과거 조치 이력 확인 및 등록">
               📜 조치이력
             </button>
