@@ -1,7 +1,7 @@
 /**
  * OccupancyManager (하천·도로 점용현황 관리 프론트엔드 컨트롤러)
  * - 만료·연장 집중관리, 전체 점용관리대장, 엑셀 일괄 업로드/다운로드
- * - 지점별 과거 점용이력 연대기 조회, 비고(특이사항) 확인, 연장/변경 처리(자동 이력화)
+ * - 지점별 과거 점용이력 조회, 비고(특이사항) 확인, 연장/변경 처리(자동 이력화)
  * - 관측지점 제원 모달 내 점용현황 연동 및 대시보드 만료 도래 알림 위젯
  */
 class OccupancyManager {
@@ -875,7 +875,7 @@ class OccupancyManager {
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
           <div style="font-size:0.88rem; font-weight:800; color:#334155;">
-            🕘 과거 점용이력 연대기 (전체 ${this.selectedStationHistory.length}건)
+            🕘 과거 점용이력 (전체 ${this.selectedStationHistory.length}건)
           </div>
           <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
             ${["ALL", "하천점용", "도로점용"].map((pt) => {
@@ -1110,7 +1110,7 @@ class OccupancyManager {
             <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap;">
               ${isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#0369a1; border-color:#7dd3fc; background:#f0f9ff;" onclick="window.occupancyManager.archiveTemporaryPermit(${p.id})" title="공사·일시점용 종료 후 현행 목록에서 제외하고 과거이력으로 이관">📦 이력이관</button>` : ""}
               <button class="btn btn-primary btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openRenewalModal(${p.id})" title="연장·변경 신청상태 기록 또는 갱신 완료 처리">🔄 연장/변경</button>
-              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', '${this.esc(p.permit_type)}')" title="해당 지점의 과거 점용이력 연대기 전체 보기">📜 이력(${p.historyCount})</button>
+              <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#1e40af; border-color:#93c5fd; background:#eff6ff;" onclick="window.occupancyManager.openHistoryModal('${this.esc(p.station_code)}', '${this.esc(p.station_name)}', '${this.esc(p.permit_type)}')" title="해당 지점의 과거 점용이력 전체 보기">📜 이력(${p.historyCount})</button>
               <button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem;" onclick="window.occupancyManager.openFormModal(${p.id})" title="점용 내용 직접 수정">✏️</button>
               ${p.expiry_type === "DATE" && p.expiry_date && !isTemp ? `<button class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:0.71rem; color:#047857; border-color:#a7f3d0; background:#ecfdf5;" onclick="window.occupancyManager.registerRenewalSchedule(${p.id})" title="업무·점검 일정에 만료 60일 전 연장신청 일정 등록">📅</button>` : ""}
             </div>
@@ -1655,14 +1655,14 @@ class OccupancyManager {
   }
 
   // =========================================================================
-  // 4. 지점별 과거 점용이력 연대기 모달
+  // 4. 지점별 과거 점용이력 모달
   // =========================================================================
   async openHistoryModal(stationCode, stationName, permitType = "ALL") {
     const modal = document.getElementById("occupancy-history-modal");
     if (!modal) return;
     this.currentHistoryContext = { stationCode, stationName, permitType };
 
-    document.getElementById("occ-hist-modal-title").textContent = `📜 과거 점용이력 연대기 — ${stationName} (${stationCode})`;
+    document.getElementById("occ-hist-modal-title").textContent = `📜 과거 점용이력 — ${stationName} (${stationCode})`;
     document.getElementById("occ-hist-add-type").value = permitType === "도로점용" ? "도로점용" : "하천점용";
     document.getElementById("occ-hist-add-date").value = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
     document.getElementById("occ-hist-add-form").style.display = "none";
@@ -1971,7 +1971,7 @@ class OccupancyManager {
         XLSX.utils.book_append_sheet(wb, ws, pType);
       });
 
-      // 3. 과거이력포함 점용현황 (지점별 현행 최신 + 과거이력 연대기 통합 시트)
+      // 3. 과거이력포함 점용현황 (지점별 현행 최신 + 과거 점용이력 통합 시트)
       const histByStation = new Map();
       for (const h of history) {
         const key = String(h.station_code || "").trim();
@@ -2154,7 +2154,7 @@ class OccupancyManager {
             verify_memo: String(r["검증메모(내부확인용)"] || "-").trim(),
             occupancy_kind: String(r["점용성격"] || "").trim() || "정기(연장대상)",
             renewal_status: String(r["연장진행상태"] || "").trim(),
-            history_summary: String(r["과거이력_요약(연대기)"] || "").trim()
+            history_summary: String(r["과거이력_요약"] || "").trim()
           });
         });
       });

@@ -1,6 +1,6 @@
 /**
  * OccupancyService (하천·도로 점용현황 관리 백엔드 서비스)
- * - 점용허가 마스터(occupancy_permits) 및 과거 연대기 이력(occupancy_permit_history) 관리
+ * - 점용허가 마스터(occupancy_permits) 및 과거 점용이력(occupancy_permit_history) 관리
  * - 만료 도래 D-Day 계산, 연장/변경 처리(자동 이력 축적), 엑셀 일괄 업로드/다운로드 지원
  */
 const { db, dbService } = require("./db");
@@ -671,7 +671,7 @@ class OccupancyService {
         id
       ]);
 
-      // 3) 새 연장/변경 허가증을 과거이력 연대기에도 최신 이력으로 기록
+      // 3) 새 연장/변경 허가증을 과거 점용이력에도 최신 이력으로 기록
       const changeNotes = [];
       if (existing.permit_no && newPermitNo !== existing.permit_no) {
         changeNotes.push(`허가번호: ${existing.permit_no} → ${newPermitNo}`);
